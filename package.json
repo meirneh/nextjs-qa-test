@@ -13,22 +13,29 @@
     "test:report": "playwright show-report"
   },
   "dependencies": {
+    "@next/env": "16.4.6",
+    "argon2": "0.45.2",
+    "better-sqlite3": "13.1.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "drizzle-orm": "0.45.4",
     "lucide-react": "^0.555.0",
-    "next": "16.0.5",
+    "next": "16.4.6",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "server-only": "0.0.1",
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "0.31.11",
     "eslint": "^9",
-    "eslint-config-next": "16.0.5",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
