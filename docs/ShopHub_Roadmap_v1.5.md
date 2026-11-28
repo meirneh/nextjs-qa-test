@@ -1,6 +1,6 @@
 # ShopHub — Full-Stack QA Playground
 ## Project Roadmap
-Version 1.3 | 2026-11-20 | Phase 04 IN PROGRESS — Parts 1–3 closed
+Version 1.5 | 2026-11-28 | Phase 04 IN PROGRESS — Part 4 CLOSED — PASS; Part 5 NEXT
 
 ### Mission
 Extend the existing ecommerce application into a stable, reproducible, locally controlled full-stack system under test (SUT). Preserve existing functionality and enable manual, UI, REST API, database, integration, E2E, security, accessibility, performance and CI/CD testing. Future automation frameworks are separate projects, not the current development objective.
@@ -56,8 +56,8 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 | 1 | Persistence Platform Compatibility | CLOSED — PASS |
 | 2 | Database Foundation | CLOSED — PASS |
 | 3 | Database Schema & Migrations | CLOSED — PASS |
-| 4 | Repository Layer | NEXT |
-| 5 | Database Security Foundation | PENDING |
+| 4 | Repository Layer | CLOSED — PASS |
+| 5 | Database Security Foundation | NEXT |
 | 6 | Deterministic Baseline & Readiness | PENDING |
 | 7 | Database Lifecycle Management | PENDING |
 | 8 | Final Database Validation & Approval | PENDING |
@@ -74,7 +74,7 @@ Part 1 closed on 2026-11-13:
 | Architecture Baseline | v1.1 |
 
 - Node.js 24.17.0, npm 11.13.0, Next.js and eslint-config-next 16.4.6, SQLite 3.54.1, drizzle-orm 0.45.4, better-sqlite3 13.1.1, argon2 0.45.2, drizzle-kit 0.31.11, @types/better-sqlite3 9.6.0 and @types/node 24.19.2 validated locally on Windows x64. Existing React, TypeScript and Playwright versions preserved. jose installation deferred until needed.
-- Native runtime, SQLite and Drizzle operations, Argon2id, TypeScript, production build, limited application smoke and repository integrity passed during Part 1. Persistent database foundation and schema/migrations were subsequently implemented and validated in Parts 2–3; repositories and later lifecycle capabilities remain pending.
+- Native runtime, SQLite and Drizzle operations, Argon2id, TypeScript, production build, limited application smoke and repository integrity passed during Part 1. Persistent database foundation, schema/migrations and repositories were subsequently implemented and validated in Parts 2–4; later lifecycle capabilities remain pending.
 - Security risks are conditionally accepted, not resolved. Linux/Docker validation remains deferred to Phase 09; legacy lint and regression observations remain open. See Architecture Baseline v1.1, section 13, for evidence, conditions and deferred work.
 Part 2 — Database Foundation: CLOSED — PASS. Environment configuration, database connection/foundation and supporting integration were implemented and validated. Foundation regression: 8/8 PASS; typed ORM integration: 7/7 PASS; native schema validation: 9/9 PASS (validation evidence from Part 3 integration). No repository-layer implementation is implied by this closure.
 
@@ -92,10 +92,50 @@ Part 3 — Database Schema & Migrations: CLOSED — PASS. Steps 1–5 completed:
 - Physical schema: 10 application/technical tables, 100 columns, 11 foreign keys, 14 indexes, 124 CHECK constraints and 5 defaults; the Drizzle migration journal is managed separately. No baseline seed or security initialization was performed in Part 3.
 - Accepted observations: migration SQL creation order is not topological but executed successfully; some TypeScript constraint names are not emitted literally in SQLite SQL, while the physical constraints were validated. SQLite RESTRICT failures may report `SQLITE_CONSTRAINT_TRIGGER` with the foreign-key error message. No Part 3 blockers remain.
 - Identity/schema/history verification, security initialization, deterministic seed, readiness, backup/recovery and complete database lifecycle are assigned to later Phase 04 parts. Do not treat Part 3 migration execution tests as completion of these future controls.
-- Phase 04 remains IN PROGRESS; Parts 1–3 closure does not satisfy the phase exit criterion. All AD-001–AD-073 and later phase scopes remain unchanged. Architecture Baseline v1.1 remains the approved architectural reference; its historical progress notes are retained as a point-in-time record.
+- Phase 04 remains IN PROGRESS; Parts 1–4 closure does not satisfy the phase exit criterion. All AD-001–AD-073 and later phase scopes remain unchanged. Architecture Baseline v1.1 remains the approved architectural reference; its historical progress notes are retained as a point-in-time record.
+
+### Part 4 — Repository Layer progress
+
+| Step | Name | Status |
+|---|---|---|
+| 1 | Repository Layer Audit & Scope Review | CLOSED — PASS |
+| 2 | Repository Contracts & Design | CLOSED — PASS |
+| 3 | Repository Foundation | CLOSED — PASS |
+| 4 | Domain Repository Implementation | CLOSED — PASS |
+| 5 | Repository Integration & Validation | CLOSED — PASS |
+| 6 | Final Repository Review & Approval | CLOSED — PASS |
+
+Steps 1–2 closed on 2026-11-24. Steps 3–6 and the technical closure of Part 4 were subsequently approved by the user; Part 4 is CLOSED — PASS as of 2026-11-28. The initial read-only audit covered 10/10 review areas. The design review completed all four checkpoints with explicit approval:
+
+| Checkpoint | Name | Status |
+|---|---|---|
+| CP-01 | Transaction Context & Foundation Simplicity | CLOSED — PASS |
+| CP-02 | Recovery of Original Query Contracts | CLOSED — PASS |
+| CP-03 | Conditional Writes & No-op Decisions | CLOSED — PASS |
+| CP-04 | Final Contract Adjustments & Approval | CLOSED — PASS |
+
+- Approved technical reference: the CP-04 Final Contract Adjustments & Approval consolidated report, dated 2026-11-24 (11/11 deliverables reviewed and accepted), consolidated in `docs/ShopHub_Repository_Layer_Approved_Design_v1.0.md`. Preserve these references alongside Architecture Baseline v1.1.
+- Repository Foundation and Category Repository, Product & Inventory Repository, User Repository, Session Repository, Shopping Cart Repository and Orders & Payments Repository were implemented and validated. Six synchronous, server-only domain repositories cover nine entities, without inter-repository imports, generic/base repositories, factories or new dependencies. Foundation consists of `server/database/repository-context.ts` and `server/database/repository-types.ts`; `orm.ts`, `index.ts`, schema and migrations were preserved.
+- Explicit opaque read and transaction contexts, private identity/lifecycle tracking, restricted executors, service-owned transaction boundaries, rejection of nested transactions and preservation of the first observed failure. No implicit transactions, retries, connection recovery or lifecycle operations inside repositories.
+- Five query contracts recovered and approved; separate list/count with shared predicates, literal ASCII-case-insensitive search, explicit sorting and safe pagination. REST `totalItems` is canonical; the historical `totalResults` to `totalItems` documentation correction remains pending and non-blocking.
+- Conditional writes distinguish APPLIED, UNCHANGED and NOT_APPLIED; conditional deletes distinguish DELETED and NOT_APPLIED. Version checks precede no-op decisions; no-op timestamps and versions are preserved; overflow is rejected. Guest capability rotation requires a distinct hash and does not extend existing expiry or change content version. Repeated cancellation and completion retain their distinct approved behavior.
+- Inventory uses a grouped returnable-quantity query owned by Order Repository, coordinated by the caller without N+1 queries. Explicit positive field lists (`Pick`) for NewOrder, NewOrderItem and NewPayment protect historical write contracts. Permanent Service Layer implementation remains deferred.
+- Step 4 completed the approved sequence: 4.1 Category; 4.2 Product & Inventory; 4.3 User & Session; 4.4 Shopping Cart; 4.5 Orders & Payments. Steps 1–2 involved no implementation or runtime validation; subsequent implementation and validation approvals are recorded separately.
+
+| Step 5 integration validation | Result |
+|---|---|
+| Block A — Cross-Repository Atomicity & Rollback | 9/9 PASS |
+| Block B — Inventory & Query Composition | 4/4 PASS |
+| Block C — SQLite Concurrency & Contention | 8/8 PASS |
+| Total | 16 validation scenarios; 21/21 reported validation cases PASS |
+
+- No identified SUT defects or known technical blockers. Step 6 confirmed compliance with the approved scope and repository integrity through a read-only review. Step 5 introduced no permanent changes; its temporary harnesses and databases were removed.
+- SQLITE_BUSY contention and exception propagation were successfully validated. SQLITE_LOCKED runtime propagation was not validated because it could not be reproduced under the current representative SQLite configuration; this limitation was explicitly accepted as non-blocking. Bounded whole-transaction retry remains a future Service Layer responsibility. The Node.js module detection warning remains non-blocking.
+- Historical limitations remain applicable, including search performance not established by benchmarks, Linux/Docker validation deferred to Phase 09, and the documentary corrections noted above. No unexecuted checks are reported as PASS.
+- Parts 1–3 were committed and pushed before Part 4. At the Step 6 read-only review, branch `master`, HEAD and local `origin/master` were `c1fd2abafa7f2500f5897f0952a354ae8029804d` (`feat(database): implement ShopHub persistence foundation and schema`), with divergence 0/0, no tracked modifications or staged changes, and Part 4 files untracked. No fetch was performed. Part 4 technical closure is approved; its Commit & Push remains pending.
 
 ### Working agreement
 ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Request complete diffs for all modified files. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use one numbered ChatGPT and Codex session per phase where practical. Close each phase with an updated roadmap and a self-contained continuity prompt.
 
 ### Next action
-After completing the documentation review, review `git status` and `git diff`, approve a coherent commit for Phase 04 Parts 1–3, and push it to GitHub. Close the current session with a self-contained continuity prompt. In the next session, begin Phase 04 Part 4 — Repository Layer, Step 1: audit the existing persistence/schema implementation against the approved repository contracts in Architecture Baseline v1.1; propose the repository-layer scope and obtain explicit approval before implementation. Proceed one step at a time. Do not advance to security foundation, seed, lifecycle or later phases prematurely.
+Phase 04 — Part 5 — Database Security Foundation is NEXT. Begin only after separate user authorization; no Part 5 design or implementation is included in this roadmap update. Parts 6–8 and subsequent phases retain their approved scope and sequence. Part 4 Commit & Push remains pending separate authorization. Architecture Baseline v1.1 remains unchanged.
