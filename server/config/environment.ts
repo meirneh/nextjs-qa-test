@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { isIP } from "node:net";
+import { validatePassword } from "../security/password-policy.ts";
 
 export type ShopHubEnvironment = "development" | "qa" | "ci";
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -116,16 +117,21 @@ function appOrigin(): string {
   return value;
 }
 
-function masterKey(): string {
+export function decodeMasterKey(value: string): Buffer {
   const variable = "SHOPHUB_AUTH_MASTER_KEY";
-  const value = required(variable);
-  if (value.length !== 44 || !/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+  if (typeof value !== "string" || value.length !== 44 || !/^[A-Za-z0-9+/]{43}=$/.test(value)) {
     invalid(variable, "must be canonical padded Base64 encoding of exactly 32 bytes.");
   }
   const decoded = Buffer.from(value, "base64");
   if (decoded.length !== 32 || decoded.toString("base64") !== value) {
     invalid(variable, "must be canonical padded Base64 encoding of exactly 32 bytes.");
   }
+  return decoded;
+}
+
+function masterKey(): string {
+  const value = required("SHOPHUB_AUTH_MASTER_KEY");
+  decodeMasterKey(value);
   return value;
 }
 
@@ -266,8 +272,7 @@ export function getSeedConfig(): SeedConfig {
     invalid("SHOPHUB_SEED_ADMIN_EMAIL", "must be a valid email address of at most 254 characters.");
   }
   const adminPassword = required("SHOPHUB_SEED_ADMIN_PASSWORD");
-  const characters = Array.from(adminPassword).length;
-  if (characters < 15 || characters > 128 || Buffer.byteLength(adminPassword, "utf8") > 512) {
+  if (!validatePassword(adminPassword)) {
     invalid("SHOPHUB_SEED_ADMIN_PASSWORD", "must contain 15-128 Unicode characters and at most 512 UTF-8 bytes.");
   }
   const config: SeedConfig = { adminEmail, adminPassword };

@@ -1,6 +1,6 @@
 # ShopHub — Full-Stack QA Playground
 ## Project Roadmap
-Version 1.5 | 2026-11-28 | Phase 04 IN PROGRESS — Part 4 CLOSED — PASS; Part 5 NEXT
+Version 1.6 | 2026-11-28 | Phase 04 IN PROGRESS — Part 5 CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Part 6 NEXT
 
 ### Mission
 Extend the existing ecommerce application into a stable, reproducible, locally controlled full-stack system under test (SUT). Preserve existing functionality and enable manual, UI, REST API, database, integration, E2E, security, accessibility, performance and CI/CD testing. Future automation frameworks are separate projects, not the current development objective.
@@ -57,8 +57,8 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 | 2 | Database Foundation | CLOSED — PASS |
 | 3 | Database Schema & Migrations | CLOSED — PASS |
 | 4 | Repository Layer | CLOSED — PASS |
-| 5 | Database Security Foundation | NEXT |
-| 6 | Deterministic Baseline & Readiness | PENDING |
+| 5 | Database Security Foundation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
+| 6 | Deterministic Baseline & Readiness | NEXT |
 | 7 | Database Lifecycle Management | PENDING |
 | 8 | Final Database Validation & Approval | PENDING |
 
@@ -132,10 +132,36 @@ Steps 1–2 closed on 2026-11-24. Steps 3–6 and the technical closure of Part 
 - No identified SUT defects or known technical blockers. Step 6 confirmed compliance with the approved scope and repository integrity through a read-only review. Step 5 introduced no permanent changes; its temporary harnesses and databases were removed.
 - SQLITE_BUSY contention and exception propagation were successfully validated. SQLITE_LOCKED runtime propagation was not validated because it could not be reproduced under the current representative SQLite configuration; this limitation was explicitly accepted as non-blocking. Bounded whole-transaction retry remains a future Service Layer responsibility. The Node.js module detection warning remains non-blocking.
 - Historical limitations remain applicable, including search performance not established by benchmarks, Linux/Docker validation deferred to Phase 09, and the documentary corrections noted above. No unexecuted checks are reported as PASS.
-- Parts 1–3 were committed and pushed before Part 4. At the Step 6 read-only review, branch `master`, HEAD and local `origin/master` were `c1fd2abafa7f2500f5897f0952a354ae8029804d` (`feat(database): implement ShopHub persistence foundation and schema`), with divergence 0/0, no tracked modifications or staged changes, and Part 4 files untracked. No fetch was performed. Part 4 technical closure is approved; its Commit & Push remains pending.
+- Parts 1–3 were committed and pushed before Part 4. At the Step 6 read-only review, branch `master`, HEAD and local `origin/master` were `c1fd2abafa7f2500f5897f0952a354ae8029804d` (`feat(database): implement ShopHub persistence foundation and schema`), with divergence 0/0, no tracked modifications or staged changes, and Part 4 files untracked. No fetch was performed. Part 4 was subsequently committed and pushed to `master` as `02ef3d68d9e70eed44aa5376cf4fd317de0d87db` (`feat(database): implement ShopHub repository layer`).
+
+### Part 5 — Database Security Foundation progress
+
+Part 5 closed on 2026-11-28 with explicit user approval: CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS. Scope and design were approved before implementation. Step 6 — Implementation and Step 7 — Final Review & Approval are closed.
+
+| Step 6 implementation block | Status | Successful assertions |
+|---|---|---:|
+| 1 — Master Key & Cryptographic Foundation | CLOSED — PASS | 142 |
+| 2 — Password Hashing Foundation | CLOSED — PASS | 125 |
+| 3 — Database Migration & System State | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATION | 86 |
+| 4 — Security Generation Foundation | CLOSED — PASS | 138 |
+| 5 — Database Security Initialization | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATION | 123 |
+| Total | 0 failed assertions | 614 |
+
+- The assertion total aggregates individual validation runs, not independent test cases; Block 5 includes one source-preservation assertion. TypeScript compatibility passed in each block. No SUT defects or known technical blockers were identified.
+- Implemented canonical 32-byte master-key decoding and generation, SHA-256 master-key identity, purpose-separated HKDF-SHA256 keys, HMAC-SHA256 and constant-time comparison. Stable historical checkout-subject key derivation remains independent of security generation; functional credential flows are not implemented by this closure.
+- Implemented reusable password policy and Argon2id hashing/verification with explicit approved parameters: 19456 KiB memory, time cost 2, parallelism 1, 16-byte salt and 32-byte hash. Password creation policy preserves exact input, requires 15–128 Unicode code points and at most 512 UTF-8 bytes. No new dependencies.
+- Added `npm run db:migrate` and `npm run db:security:init`. Migration establishes the technical singleton and database identity for a recognized new instance; existing instances undergo schema, history, identity and security-generation consistency checks. The current migration runner rejects incompatible or pending history on existing instances; future schema-upgrade support is not established.
+- Implemented authenticated security-generation documents, exclusive file creation, canonical serialization, MAC verification and database/configuration identity matching. Security initialization requires a recognized migrated, unseeded instance with empty domain tables, no maintenance marker and uninitialized security metadata. It updates only masterKeyId, activeGenerationId and activeGenerationEpoch, preserves REQUIRED status and null baseline/completion fields, and rejects repeated initialization without repair or regeneration.
+- Filesystem persistence and SQLite updates are separate operations, not globally atomic. Incomplete evidence is preserved and incompatible states are rejected; recovery and rotation remain assigned to Part 7.
+- Twelve permanent implementation files: modified `package.json`, `server/config/environment.ts`, `server/database/index.ts`; added `scripts/database/database-checks.ts`, `scripts/database/migrate.ts`, `scripts/database/security-init.ts`, `server/database/system-state.ts`, `server/security/cryptography.ts`, `server/security/index.ts`, `server/security/password-policy.ts`, `server/security/password.ts`, `server/security/security-generation.ts`. Schema, official migrations, Domain Repositories, Repository Foundation, dependency declarations and lockfile remain unchanged from Part 4.
+- Block 3 V06 remains BLOCKED with partial coverage: real SQLite locking failure and incomplete-database rejection verified; mid-migration rollback and the migration-to-identity interruption window were not exercised. Block 5 V06 remains BLOCKED with partial coverage: real SQLite locking failure, prepared incomplete-state rejection and evidence preservation, resource cleanup and exclusive access at a sampled point verified; actual generation-file write failure and process interruption between filesystem and SQLite were not reproduced. Both limitations were explicitly accepted as non-blocking. No additional validation is required for Part 5 closure; do not report either V06 as PASS.
+- Block 5 integration exercised five migrations and sixteen security initializations on isolated temporary instances. Temporary validation harnesses and bundles were removed. The final focused read-only review passed implementation scope, architectural integrity, repository integrity, temporary-resource inspection and Git-state checks. No new runtime validation was executed during Step 7. The external Block 5 review patch remains a deliverable, not an abandoned repository resource.
+- Historical limitations remain applicable: unverified SQLITE_LOCKED propagation, non-blocking Node.js module detection warning, unbenchmarked search performance, documentary totalResults/totalItems correction, conditional security risks, legacy lint/regression observations and deferred Linux/Docker validation in Phase 09.
+- At Step 7, branch `master`, HEAD and local `origin/master` were `02ef3d68d9e70eed44aa5376cf4fd317de0d87db`, divergence 0/0, three modified tracked files, nine untracked files and no staged changes. No fetch was performed. Part 5 technical closure is approved; Commit & Push remains pending separate authorization.
+- Deterministic seed, readiness, complete lifecycle management and functional authentication/authorization are not implemented by Part 5. Phase 04 remains IN PROGRESS; Parts 6–8 retain their approved scope.
 
 ### Working agreement
-ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Request complete diffs for all modified files. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use one numbered ChatGPT and Codex session per phase where practical. Close each phase with an updated roadmap and a self-contained continuity prompt.
+ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Codex may perform explicitly authorized technical validations; ChatGPT may prepare roadmap updates directly. Request complete diffs for all modified files. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use one numbered ChatGPT and Codex session per phase where practical. Close each phase with an updated roadmap and a self-contained continuity prompt.
 
 ### Next action
-Phase 04 — Part 5 — Database Security Foundation is NEXT. Begin only after separate user authorization; no Part 5 design or implementation is included in this roadmap update. Parts 6–8 and subsequent phases retain their approved scope and sequence. Part 4 Commit & Push remains pending separate authorization. Architecture Baseline v1.1 remains unchanged.
+Phase 04 — Part 6 — Deterministic Baseline & Readiness is NEXT. Begin with a scope review against Architecture Baseline v1.1 and the implemented foundations, only after separate user authorization. Part 5 Commit & Push remains pending separate authorization. Parts 7–8 and subsequent phases retain their approved scope and sequence. Architecture Baseline v1.1 and Repository Layer Approved Design v1.0 remain unchanged.
