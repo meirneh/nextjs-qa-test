@@ -9,6 +9,7 @@ import { shophubSystemState } from "./schema/shophub-system-state.ts";
 
 export type SystemState = Readonly<typeof shophubSystemState.$inferSelect>;
 type InstanceIdentity = Pick<GeneralConfig, "environment" | "instanceId">;
+type SystemStateTransaction = Parameters<Parameters<ShopHubDatabase["transaction"]>[0]>[0];
 
 export function readSystemState(database: ShopHubDatabase): SystemState | undefined {
   const rows = database.select().from(shophubSystemState).all();
@@ -84,4 +85,40 @@ export function initializeSecurityMetadata(
       throw new Error("Initial security metadata update did not affect exactly one expected row.");
     }
   }, { behavior: "exclusive" });
+}
+
+// The caller owns the transaction containing both baseline inserts and this transition.
+export function completeBaselineInitialization(
+  transaction: SystemStateTransaction,
+  expected: SystemState,
+  baselineVersion: string,
+  completedAt: number,
+): void {
+  if (
+    expected.id !== 1 || expected.initializationStatus !== "REQUIRED" ||
+    expected.baselineVersion !== null || expected.initializationCompletedAt !== null ||
+    expected.masterKeyId === null || expected.activeGenerationId === null ||
+    expected.activeGenerationEpoch === null
+  ) {
+    throw new Error("Baseline initialization requires consistent initialized security and REQUIRED state.");
+  }
+  const result = transaction.update(shophubSystemState).set({
+    baselineVersion,
+    initializationStatus: "READY",
+    initializationCompletedAt: completedAt,
+  }).where(and(
+    eq(shophubSystemState.id, 1),
+    eq(shophubSystemState.environment, expected.environment),
+    eq(shophubSystemState.instanceId, expected.instanceId),
+    eq(shophubSystemState.databaseInstanceId, expected.databaseInstanceId),
+    eq(shophubSystemState.masterKeyId, expected.masterKeyId),
+    eq(shophubSystemState.activeGenerationId, expected.activeGenerationId),
+    eq(shophubSystemState.activeGenerationEpoch, expected.activeGenerationEpoch),
+    eq(shophubSystemState.initializationStatus, "REQUIRED"),
+    isNull(shophubSystemState.baselineVersion),
+    isNull(shophubSystemState.initializationCompletedAt),
+  )).run();
+  if (result.changes !== 1) {
+    throw new Error("Baseline initialization did not affect exactly one expected system state row.");
+  }
 }

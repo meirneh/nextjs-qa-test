@@ -5,8 +5,12 @@
   "scripts": {
     "db:migrate": "node scripts/database/migrate.ts",
     "db:security:init": "node scripts/database/security-init.ts",
+    "db:seed": "node scripts/database/seed.ts",
+    "db:verify": "node scripts/database/verify.ts",
+    "predev": "node scripts/database/startup-check.ts development",
     "dev": "next dev",
     "build": "next build",
+    "prestart": "node scripts/database/startup-check.ts production",
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
