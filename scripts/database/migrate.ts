@@ -1,6 +1,6 @@
 import { closeSync, openSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { applyOfficialMigrations } from "../../server/database/migration-runner.ts";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 
 import { loadEnvironment } from "../config/load-environment.ts";
@@ -16,15 +16,20 @@ import type { OperationalBundlePaths } from "../../server/paths/operational-bund
 import { ensureOperationalDirectory, validateOperationalDirectory } from "../../server/paths/operational-directory-management.ts";
 import { PROJECT_ROOT } from "../../server/paths/project-root.ts";
 import { verifyDatabaseSecurityGeneration } from "../../server/security/security-generation.ts";
+import { initializeOperationalLock, releaseOperationalLock } from "../../server/operations/operational-lock.ts";
+import type { OperationalLock } from "../../server/operations/operational-lock.ts";
 
 function reserveNewDatabase(instance: ValidatedInstanceDataPath, paths: OperationalBundlePaths): void {
-  // Missing DB/state metadata is insufficient: only an absent or empty bundle qualifies.
-  if (instance.exists && readdirSync(validateOperationalDirectory(instance, "root")).length !== 0) {
+  // Only a bundle containing its newly acquired operational lock qualifies.
+  if (instance.exists && readdirSync(validateOperationalDirectory(instance, "root")).some((entry) => entry !== "state")) {
     throw new Error("A non-empty instance bundle without its database is incomplete.");
+  }
+  if (readdirSync(validateOperationalDirectory(instance, "state")).some((entry) => entry !== "operational-lock.sqlite")) {
+    throw new Error("A new instance may contain only its operational lock.");
   }
   ensureOperationalDirectory(instance, "root");
   const current = validateInstanceDataPath(instance.absolutePath);
-  if (current.canonicalPath !== paths.rootDir || readdirSync(paths.rootDir).length !== 0) {
+  if (current.canonicalPath !== paths.rootDir || readdirSync(paths.rootDir).some((entry) => entry !== "state")) {
     throw new Error("The new instance bundle changed before database creation.");
   }
   ensureOperationalDirectory(current, "database");
@@ -39,10 +44,13 @@ function reserveNewDatabase(instance: ValidatedInstanceDataPath, paths: Operatio
 
 let stage = "loading operational configuration";
 let succeeded = false;
+let operationalLock: OperationalLock | undefined;
 try {
   if (process.argv.length !== 2) throw new Error("db:migrate does not accept arguments.");
   loadEnvironment();
   const config = getGeneralConfig();
+  stage = "acquiring exclusive operational protection";
+  operationalLock = initializeOperationalLock();
   stage = "validating instance paths and maintenance boundary";
   const instance = validateInstanceDataPath(config.dataDir);
   assertConfiguredInstancePath(config, instance);
@@ -82,7 +90,7 @@ try {
   }
 
   stage = "applying official migrations through Drizzle";
-  migrate(database, migrationConfig);
+  applyOfficialMigrations(database);
   stage = "checking migrated history and schema";
   assertHistory(database, migrations);
   assertSchema(database);
@@ -110,5 +118,7 @@ try {
     process.exitCode = 1;
     console.error("db:migrate failed to close database connections.");
   }
+  try { if (operationalLock !== undefined) releaseOperationalLock(operationalLock); }
+  catch { succeeded = false; process.exitCode = 1; console.error("db:migrate failed to release operational protection."); }
 }
 if (succeeded) console.log("db:migrate completed; database identity and security metadata preserved.");

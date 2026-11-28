@@ -14,14 +14,19 @@ import { resolveOperationalBundlePaths } from "../../server/paths/operational-bu
 import { PROJECT_ROOT } from "../../server/paths/project-root.ts";
 import { computeMasterKeyId } from "../../server/security/cryptography.ts";
 import { createInitialSecurityGeneration, persistInitialSecurityGeneration, verifyDatabaseSecurityGeneration } from "../../server/security/security-generation.ts";
+import { acquireOperationalLock, releaseOperationalLock } from "../../server/operations/operational-lock.ts";
+import type { OperationalLock } from "../../server/operations/operational-lock.ts";
 
 let stage = "loading operational configuration and master key";
 let succeeded = false;
+let operationalLock: OperationalLock | undefined;
 try {
   if (process.argv.length !== 2) throw new Error("db:security:init does not accept arguments.");
   loadEnvironment();
   const runtime = getRuntimeConfig();
   const config = runtime.general;
+  stage = "acquiring exclusive operational protection";
+  operationalLock = acquireOperationalLock("exclusive");
   stage = "validating instance paths and maintenance boundary";
   const instance = validateInstanceDataPath(config.dataDir);
   assertConfiguredInstancePath(config, instance);
@@ -91,5 +96,7 @@ try {
     process.exitCode = 1;
     console.error("db:security:init failed to close database connections.");
   }
+  try { if (operationalLock !== undefined) releaseOperationalLock(operationalLock); }
+  catch { succeeded = false; process.exitCode = 1; console.error("db:security:init failed to release operational protection."); }
 }
 if (succeeded) console.log("db:security:init completed; security initialized, database remains REQUIRED and unseeded.");

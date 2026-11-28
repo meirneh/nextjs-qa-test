@@ -77,19 +77,54 @@ export function createInitialSecurityGeneration(
   databaseInstanceId: string,
   masterKey: string,
 ): SecurityGeneration {
+  return createNextSecurityGeneration(config, databaseInstanceId, masterKey, []);
+}
+
+export function createNextSecurityGeneration(
+  config: Pick<GeneralConfig, "environment" | "instanceId">,
+  databaseInstanceId: string,
+  masterKey: string,
+  knownGenerations: readonly SecurityGeneration[],
+): SecurityGeneration {
+  let maximumEpoch = 0;
+  for (const value of knownGenerations) {
+    const known = authenticateSecurityGeneration(value, masterKey);
+    if (known.environment !== config.environment || known.instanceId !== config.instanceId) {
+      throw new Error("Known generation belongs to another instance.");
+    }
+    maximumEpoch = Math.max(maximumEpoch, known.epoch);
+  }
+  if (maximumEpoch === Number.MAX_SAFE_INTEGER) throw new Error("Security generation epoch exhausted.");
   const payload: GenerationPayload = {
     version: 1,
     environment: config.environment,
     instanceId: config.instanceId,
     databaseInstanceId,
     generationId: generateSecurityIdentifier(),
-    epoch: 1,
+    epoch: maximumEpoch + 1,
     createdAt: new Date().toISOString(),
   };
   const key = deriveStableKey(masterKey, "shophub/security-generation/v1");
   const document = { ...payload, mac: hmacSha256(key, authenticatedBytes(payload)).toString("hex") };
+  if (knownGenerations.some((known) => known.generationId === document.generationId)) throw new Error("Security generation identifier collision.");
   assertDocument(document);
   return Object.freeze(document);
+}
+
+export function assertSecurityGenerationPair(
+  config: Pick<GeneralConfig, "environment" | "instanceId">,
+  state: SystemState,
+  value: SecurityGeneration,
+  masterKey: string,
+): SecurityGeneration {
+  const document = authenticateSecurityGeneration(value, masterKey);
+  if (state.id !== 1 || state.environment !== config.environment || state.instanceId !== config.instanceId ||
+    state.masterKeyId !== computeMasterKeyId(masterKey) || document.environment !== config.environment ||
+    document.instanceId !== config.instanceId || document.databaseInstanceId !== state.databaseInstanceId ||
+    document.generationId !== state.activeGenerationId || document.epoch !== state.activeGenerationEpoch) {
+    throw new Error("Database and authenticated security generation do not form a valid pair.");
+  }
+  return document;
 }
 
 export function authenticateSecurityGeneration(value: unknown, masterKey: string): SecurityGeneration {
@@ -215,12 +250,5 @@ export function verifyDatabaseSecurityGeneration(
     throw new Error("The configured master key does not match the database.");
   }
   const document = readSecurityGeneration(config, masterKey);
-  if (
-    document.environment !== config.environment || document.instanceId !== config.instanceId ||
-    document.databaseInstanceId !== state.databaseInstanceId || document.generationId !== state.activeGenerationId ||
-    document.epoch !== state.activeGenerationEpoch
-  ) {
-    throw new Error("Security generation does not match database security metadata.");
-  }
-  return document;
+  return assertSecurityGenerationPair(config, state, document, masterKey);
 }

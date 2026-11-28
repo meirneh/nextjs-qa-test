@@ -1,7 +1,6 @@
 import { lstatSync } from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 
@@ -11,7 +10,7 @@ import { resolveOperationalBundlePaths } from "../paths/operational-bundle-paths
 import { validateOperationalDirectory } from "../paths/operational-directory-management.ts";
 import { PROJECT_ROOT } from "../paths/project-root.ts";
 import { verifyDatabaseSecurityGeneration } from "../security/security-generation.ts";
-import { BASELINE_VERSION } from "./baseline.ts";
+import { assertActiveAdministrator, assertReadyMetadata } from "./readiness-checks.ts";
 import { assertConfiguredInstancePath, assertHistory, assertOfficialMigrations, assertSchema, entryExists, rejectMaintenance } from "./database-checks.ts";
 import * as schema from "./schema/index.ts";
 import { readSystemState } from "./system-state.ts";
@@ -73,18 +72,9 @@ export function checkDatabaseReadiness(
         throw new Error("Initialized database identity and security are required.");
       }
       stage = "checking READY status, baseline version and initialization timestamp";
-      if (
-        state.initializationStatus !== "READY" || state.baselineVersion !== BASELINE_VERSION ||
-        state.initializationCompletedAt === null || state.initializationCompletedAt > Date.now()
-      ) {
-        throw new Error("Database initialization metadata is not operationally ready.");
-      }
+      assertReadyMetadata(state);
       stage = "checking for an active ADMIN";
-      const admin = database.select({ id: schema.users.id }).from(schema.users).where(and(
-        eq(schema.users.role, "ADMIN"),
-        isNull(schema.users.deactivatedAt),
-      )).limit(1).get();
-      if (admin === undefined) throw new Error("An active ADMIN is required.");
+      assertActiveAdministrator(database);
 
       stage = "running explicit additional read-only checks";
       additionalChecks?.(readConnection);

@@ -206,7 +206,7 @@ function ensureDirectoryChain(
 
     const exclusiveComponent = exclusiveTarget && component === destination;
     try {
-      mkdirSync(component);
+      mkdirSync(component, { mode: 0o700 });
     } catch (error) {
       if (exclusiveComponent && hasFilesystemErrorCode(error, "EEXIST")) {
         throw new Error(`The staging operation directory already exists: ${component}`, { cause: error });

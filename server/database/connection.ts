@@ -92,7 +92,7 @@ function prepareDatabasePaths(context: DatabaseContext, mode: DatabaseOpeningMod
   validateDatabaseFile(context.paths.databaseShmFile, "SHM", false);
 }
 
-function configureConnection(connection: Database.Database, timeout: number): void {
+export function configureConnection(connection: Database.Database, timeout: number): void {
   connection.pragma("foreign_keys = ON");
   connection.pragma("journal_mode = WAL", { simple: true });
   const foreignKeys = connection.pragma("foreign_keys", { simple: true });

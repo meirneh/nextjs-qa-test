@@ -38,7 +38,7 @@ export function entryExists(file: string): boolean {
 export function rejectMaintenance(instance: ValidatedInstanceDataPath, paths: OperationalBundlePaths): void {
   if (entryExists(paths.stateDir)) {
     validateOperationalDirectory(instance, "state");
-    if (entryExists(paths.maintenanceMarkerFile)) {
+    if (entryExists(paths.maintenanceMarkerFile) || entryExists(`${paths.maintenanceMarkerFile}.next`)) {
       throw new Error("Migration is blocked by a maintenance marker.");
     }
   }

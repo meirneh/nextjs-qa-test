@@ -11,6 +11,7 @@ export interface OperationalBundlePaths {
   readonly stateDir: string;
   readonly securityGenerationFile: string;
   readonly maintenanceMarkerFile: string;
+  readonly operationalLockFile: string;
   readonly stagingDir: string;
   readonly backupsDir: string;
 }
@@ -73,6 +74,7 @@ export function resolveOperationalBundlePaths(
     stateDir,
     securityGenerationFile,
     maintenanceMarkerFile,
+    operationalLockFile: joinDescendant(stateDir, "operational-lock.sqlite"),
     stagingDir,
     backupsDir,
   });

@@ -1,63 +1,36 @@
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import { getTableConfig } from "drizzle-orm/sqlite-core";
 
 import { loadEnvironment } from "../config/load-environment.ts";
 import { assertConfiguredInstancePath, assertHistory, assertOfficialMigrations, assertSchema, rejectMaintenance } from "./database-checks.ts";
 import { getRuntimeConfig, getSeedConfig } from "../../server/config/environment.ts";
-import { BASELINE_VERSION, baselineAdmin, baselineCategories, baselineProducts } from "../../server/database/baseline.ts";
+import { BASELINE_VERSION } from "../../server/database/baseline.ts";
+import { assertBaseline, assertEmptyDomainTables, insertBaseline } from "../../server/database/baseline-checks.ts";
 import { closeAllDatabaseConnections, getDatabaseConnection } from "../../server/database/connection.ts";
 import { getDatabase } from "../../server/database/orm.ts";
-import type { ShopHubDatabase } from "../../server/database/orm.ts";
-import * as schema from "../../server/database/schema/index.ts";
-import { completeBaselineInitialization, readSystemState } from "../../server/database/system-state.ts";
+import { readSystemState } from "../../server/database/system-state.ts";
 import { validateInstanceDataPath } from "../../server/paths/instance-path-validation.ts";
 import { resolveOperationalBundlePaths } from "../../server/paths/operational-bundle-paths.ts";
 import { PROJECT_ROOT } from "../../server/paths/project-root.ts";
 import { hashPassword, verifyPassword } from "../../server/security/password.ts";
 import { verifyDatabaseSecurityGeneration } from "../../server/security/security-generation.ts";
-
-function assertEmptyDomainTables(database: ShopHubDatabase, baselineOnly: boolean): void {
-  for (const table of Object.values(schema)) {
-    if (table === schema.shophubSystemState) continue;
-    if (baselineOnly && (table === schema.categories || table === schema.products || table === schema.users)) continue;
-    // Table names originate only from the approved schema.
-    const { name } = getTableConfig(table);
-    if (database.get(`SELECT 1 FROM "${name}" LIMIT 1`) !== undefined) {
-      throw new Error("Seed requires empty domain tables outside the expected baseline.");
-    }
-  }
-}
-
-function assertExactRows<T extends { id: string }>(actual: readonly T[], expected: readonly T[]): void {
-  const byId = new Map(actual.map((row) => [row.id, row]));
-  if (actual.length !== expected.length || expected.some((row) => !isDeepStrictEqual(byId.get(row.id), row))) {
-    throw new Error("Stored functional records differ from the expected baseline.");
-  }
-}
-
-function assertBaseline(database: ShopHubDatabase, adminEmail: string): string {
-  assertEmptyDomainTables(database, true);
-  assertExactRows(database.select().from(schema.categories).all(), baselineCategories);
-  assertExactRows(database.select().from(schema.products).all(), baselineProducts);
-  const admins = database.select().from(schema.users).all();
-  if (admins.length !== 1) throw new Error("Baseline requires exactly one user.");
-  const passwordHash = admins[0].passwordHash;
-  assertExactRows(admins, [{ ...baselineAdmin, emailNormalized: adminEmail, passwordHash }]);
-  return passwordHash;
-}
+import { acquireOperationalLock, releaseOperationalLock } from "../../server/operations/operational-lock.ts";
+import type { OperationalLock } from "../../server/operations/operational-lock.ts";
 
 async function seed(): Promise<void> {
   let stage = "loading operational configuration, master key and seed credentials";
   let succeeded = false;
   let noOp = false;
+  let operationalLock: OperationalLock | undefined;
   try {
     if (process.argv.length !== 2) throw new Error("db:seed does not accept arguments.");
     loadEnvironment();
     const runtime = getRuntimeConfig();
     const seedConfig = getSeedConfig();
     const config = runtime.general;
+    stage = "acquiring exclusive operational protection";
+    operationalLock = acquireOperationalLock("exclusive");
     stage = "validating instance paths and maintenance boundary";
     const instance = validateInstanceDataPath(config.dataDir);
     assertConfiguredInstancePath(config, instance);
@@ -121,14 +94,7 @@ async function seed(): Promise<void> {
           throw new Error("Technical state changed before baseline initialization.");
         }
         assertEmptyDomainTables(database, false);
-        transaction.insert(schema.categories).values([...baselineCategories]).run();
-        transaction.insert(schema.products).values([...baselineProducts]).run();
-        transaction.insert(schema.users).values({
-          ...baselineAdmin,
-          emailNormalized: seedConfig.adminEmail,
-          passwordHash,
-        }).run();
-        completeBaselineInitialization(transaction, initialState, BASELINE_VERSION, Date.now());
+        insertBaseline(transaction, initialState, seedConfig.adminEmail, passwordHash, Date.now());
         assertBaseline(database, seedConfig.adminEmail);
         rejectMaintenance(validateInstanceDataPath(config.dataDir), paths);
       }, { behavior: "exclusive" });
@@ -146,6 +112,8 @@ async function seed(): Promise<void> {
       process.exitCode = 1;
       console.error("db:seed failed to close database connections.");
     }
+    try { if (operationalLock !== undefined) releaseOperationalLock(operationalLock); }
+    catch { succeeded = false; process.exitCode = 1; console.error("db:seed failed to release operational protection."); }
   }
   if (succeeded) {
     console.log(noOp
