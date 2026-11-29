@@ -1,6 +1,6 @@
 # ShopHub — Full-Stack QA Playground
 ## Project Roadmap
-Version 1.7 | 2026-11-28 | Phase 04 IN PROGRESS — Part 6 CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Part 7 NEXT
+Version 1.8 | 2026-11-29 | Phase 04 CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Phase 05 NEXT
 
 ### Mission
 Extend the existing ecommerce application into a stable, reproducible, locally controlled full-stack system under test (SUT). Preserve existing functionality and enable manual, UI, REST API, database, integration, E2E, security, accessibility, performance and CI/CD testing. Future automation frameworks are separate projects, not the current development objective.
@@ -14,8 +14,8 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 | 01 | Planning | CLOSED | Mission, scope and workflow established. |
 | 02 | Repository Audit | CLOSED | Read-only inventory, technical gaps and existing test limitations reviewed. |
 | 03 | Architecture Design | CLOSED | Approved functional scope, data model, API contracts, security, environment and validation strategy. |
-| 04 | Database Implementation | IN PROGRESS | Compatible persistence stack, schema, repositories, migrations, Argon2id ADMIN seed, master key, security generation, readiness metadata and controlled database lifecycle validated. |
-| 05 | REST API Implementation | PENDING | Business services, 44 REST operations, validation, error contracts, OpenAPI/Swagger, health and logging; protected capabilities remain fail-closed until Phase 07. |
+| 04 | Database Implementation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Compatible persistence stack, schema, repositories, migrations, Argon2id ADMIN seed, master key, security generation, readiness metadata and controlled database lifecycle validated. |
+| 05 | REST API Implementation | NEXT | Business services, 44 REST operations, validation, error contracts, OpenAPI/Swagger, health and logging; protected capabilities remain fail-closed until Phase 07. |
 | 06 | Frontend Integration | PENDING | Existing ecommerce flows and ten administrative pages progressively integrated with REST and persistent data; protected capabilities remain fail-closed. |
 | 07 | Authentication & Authorization | PENDING | Registration, login, logout, persistent sessions, RBAC, cookies, CSRF, guest credentials and rate limiting validated. |
 | 08 | Validation & Stabilization | PENDING | Local functional and integration checks, regression, persistence, recovery, fault injection, build and external QA contract validated. |
@@ -49,7 +49,9 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 - Detailed approved decisions, logical schema, API contracts, security policies and lifecycle protocols must be preserved in the Architecture Baseline reference. This roadmap is a progress and scope summary, not a replacement for those specifications.
 - Phase 03 was read-only; no implementation or runtime validation was performed. Technical validations remain assigned to Phases 04–09.
 
-### Phase 04 — Database Implementation progress
+### Phase 04 — Database Implementation (closed 2026-11-29)
+
+The following sections preserve historical implementation and validation evidence. References to pending work within earlier Parts describe their status at the time of their respective closures; the final status is recorded in Parts 7–8 below.
 
 | Part | Name | Status |
 |---|---|---|
@@ -59,8 +61,8 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 | 4 | Repository Layer | CLOSED — PASS |
 | 5 | Database Security Foundation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
 | 6 | Deterministic Baseline & Readiness | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
-| 7 | Database Lifecycle Management | NEXT |
-| 8 | Final Database Validation & Approval | PENDING |
+| 7 | Database Lifecycle Management | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
+| 8 | Final Database Validation & Approval | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
 
 Part 1 closed on 2026-11-13:
 
@@ -74,7 +76,7 @@ Part 1 closed on 2026-11-13:
 | Architecture Baseline | v1.1 |
 
 - Node.js 24.17.0, npm 11.13.0, Next.js and eslint-config-next 16.4.6, SQLite 3.54.1, drizzle-orm 0.45.4, better-sqlite3 13.1.1, argon2 0.45.2, drizzle-kit 0.31.11, @types/better-sqlite3 9.6.0 and @types/node 24.19.2 validated locally on Windows x64. Existing React, TypeScript and Playwright versions preserved. jose installation deferred until needed.
-- Native runtime, SQLite and Drizzle operations, Argon2id, TypeScript, production build, limited application smoke and repository integrity passed during Part 1. Persistent database foundation, schema/migrations and repositories were subsequently implemented and validated in Parts 2–4; later lifecycle capabilities remain pending.
+- Native runtime, SQLite and Drizzle operations, Argon2id, TypeScript, production build, limited application smoke and repository integrity passed during Part 1. Persistent database foundation, schema/migrations and repositories were subsequently implemented and validated in Parts 2–4; later lifecycle capabilities were still pending at that point.
 - Security risks are conditionally accepted, not resolved. Linux/Docker validation remains deferred to Phase 09; legacy lint and regression observations remain open. See Architecture Baseline v1.1, section 13, for evidence, conditions and deferred work.
 Part 2 — Database Foundation: CLOSED — PASS. Environment configuration, database connection/foundation and supporting integration were implemented and validated. Foundation regression: 8/8 PASS; typed ORM integration: 7/7 PASS; native schema validation: 9/9 PASS (validation evidence from Part 3 integration). No repository-layer implementation is implied by this closure.
 
@@ -92,7 +94,7 @@ Part 3 — Database Schema & Migrations: CLOSED — PASS. Steps 1–5 completed:
 - Physical schema: 10 application/technical tables, 100 columns, 11 foreign keys, 14 indexes, 124 CHECK constraints and 5 defaults; the Drizzle migration journal is managed separately. No baseline seed or security initialization was performed in Part 3.
 - Accepted observations: migration SQL creation order is not topological but executed successfully; some TypeScript constraint names are not emitted literally in SQLite SQL, while the physical constraints were validated. SQLite RESTRICT failures may report `SQLITE_CONSTRAINT_TRIGGER` with the foreign-key error message. No Part 3 blockers remain.
 - Identity/schema/history verification, security initialization, deterministic seed, readiness, backup/recovery and complete database lifecycle are assigned to later Phase 04 parts. Do not treat Part 3 migration execution tests as completion of these future controls.
-- Phase 04 remains IN PROGRESS; Parts 1–4 closure does not satisfy the phase exit criterion. All AD-001–AD-073 and later phase scopes remain unchanged. Architecture Baseline v1.1 remains the approved architectural reference; its historical progress notes are retained as a point-in-time record.
+- At that point, Phase 04 remained IN PROGRESS; Parts 1–4 closure does not satisfy the phase exit criterion. All AD-001–AD-073 and later phase scopes remain unchanged. Architecture Baseline v1.1 remains the approved architectural reference; its historical progress notes are retained as a point-in-time record.
 
 ### Part 4 — Repository Layer progress
 
@@ -158,7 +160,7 @@ Part 5 closed on 2026-11-28 with explicit user approval: CLOSED — PASS WITH AC
 - Block 5 integration exercised five migrations and sixteen security initializations on isolated temporary instances. Temporary validation harnesses and bundles were removed. The final focused read-only review passed implementation scope, architectural integrity, repository integrity, temporary-resource inspection and Git-state checks. No new runtime validation was executed during Step 7. The external Block 5 review patch remains a deliverable, not an abandoned repository resource.
 - Historical limitations remain applicable: unverified SQLITE_LOCKED propagation, non-blocking Node.js module detection warning, unbenchmarked search performance, documentary totalResults/totalItems correction, conditional security risks, legacy lint/regression observations and deferred Linux/Docker validation in Phase 09.
 - At Step 7, branch `master`, HEAD and local `origin/master` were `02ef3d68d9e70eed44aa5376cf4fd317de0d87db`, divergence 0/0, three modified tracked files, nine untracked files and no staged changes. No fetch was performed. Part 5 technical closure was approved; subsequently committed and pushed to `master` as `3300eed` (`feat(database): implement ShopHub security foundation`), with a clean working tree confirmed by the user before Part 6.
-- Deterministic seed, readiness, complete lifecycle management and functional authentication/authorization are not implemented by Part 5. Phase 04 remains IN PROGRESS; Parts 6–8 retain their approved scope.
+- Deterministic seed, readiness, complete lifecycle management and functional authentication/authorization are not implemented by Part 5. At that point, Phase 04 remained IN PROGRESS; Parts 6–8 retain their approved scope.
 
 ### Part 6 — Deterministic Baseline & Readiness progress
 
@@ -178,12 +180,70 @@ Part 6 closed on 2026-11-28 with explicit user approval: CLOSED — PASS WITH AC
 - Nine permanent files: modified `package.json`, `scripts/database/database-checks.ts`, `server/database/system-state.ts`; added `scripts/database/seed.ts`, `scripts/database/startup-check.ts`, `scripts/database/verify.ts`, `server/database/baseline.ts`, `server/database/database-checks.ts`, `server/database/readiness.ts`. No changes to dependencies, lockfile, schema, official migrations, Domain Repositories or frontend.
 - Block 1 reported 73 successful assertions and one failed assertion across harness runs (TypeScript separately passed). V06 tested an empty password variable, not literal absence separately. V07 demonstrated transactional rollback and rejection under an existing exclusive lock, but not exclusivity throughout the entire seed operation. An earlier concurrent-write recovery probe failed for an undetermined reason; separated recovery and contention checks passed. These limitations were explicitly accepted; the unexplained assertion is not a confirmed SUT or harness defect.
 - Block 2 reported 109 successful assertions and two failed assertions across initial runs: one corrected harness error and one unexpected CHECK verification result. Focused investigation reproduced the same persisted negative stock on read-write and readonly connections, with ignore_check_constraints disabled: read-write integrity_check detected the violation, readonly returned ok. Codex identified the cause in the bundled SQLite native source. Foreign-key violation detection passed. V06 was explicitly reclassified BLOCKED with partial coverage due to the SQLite readonly limitation; no duplicate manual CHECK validation or read-write verification was added. db:verify is not an exhaustive guarantee of all persisted CHECK constraints.
-- Supported startup uses npm lifecycle scripts; direct Next CLI bypass is outside the supported flow. The preflight-to-listen interval assumes no concurrent offline lifecycle operation; stronger lifecycle coordination remains Part 7 scope. These boundaries were explicitly accepted. Linux/Docker runtime validation remains deferred to Phase 09.
-- Temporary harnesses, instances and processes were reported cleaned up; the preexisting .next directory was preserved. Sandbox path canonicalization required explicitly authorized isolated execution outside the sandbox. A Windows path escaping harness error was corrected. The user verified nine expected files in git status --short; the cause of the transient VS Code 10,000-change display was not established. No open technical blockers remain. Part 6 commit and push are pending.
+- Supported startup uses npm lifecycle scripts; direct Next CLI bypass is outside the supported flow. The preflight-to-listen interval assumes no concurrent offline lifecycle operation; stronger lifecycle coordination was subsequently implemented in Part 7. These boundaries were explicitly accepted. Linux/Docker runtime validation remains deferred to Phase 09.
+- Temporary harnesses, instances and processes were reported cleaned up; the preexisting .next directory was preserved. Sandbox path canonicalization required explicitly authorized isolated execution outside the sandbox. A Windows path escaping harness error was corrected. The user verified nine expected files in git status --short; the cause of the transient VS Code 10,000-change display was not established. No open technical blockers remain. Part 6 was subsequently committed and pushed as `69790d24`.
 - Part 7 retains approved lifecycle management scope; Part 8 retains final database validation and approval. No functional authentication, REST API, frontend integration or health endpoint is implied by Part 6 closure. Historical limitations from Parts 1–5 remain applicable.
 
+### Part 7 — Database Lifecycle Management
+
+CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS. All five Steps (Scope & Design, Focused Inspection, Implementation Design, Implementation & Validation, Final Review & Approval) were approved before Part 8. Final review reused approved evidence without additional Codex execution.
+
+| Implementation block | Final status | Evidence |
+|---|---|---|
+| 1 — Maintenance & Recovery Foundation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Process interruption and recovery validated; V02.08 and V03.11 limitations accepted |
+| 2 — Database Reset & Baseline Restore | CLOSED — PASS | 8 PASS, 0 FAIL, 0 BLOCKED |
+| 3 — Database Backup & Restore | CLOSED — PASS | 8 PASS, 0 FAIL, 0 BLOCKED |
+| 4 — Targeted Cleanup | CLOSED — PASS | 6 PASS, 0 FAIL, 0 BLOCKED |
+
+**Block 1 — Maintenance & Recovery Foundation**
+
+- Persistent operational lock in `state/operational-lock.sqlite`; shared locking for runtime, verify and cleanup; exclusive locking for migrate, security:init, seed, reset, restore-baseline, backup, restore and recover. Runtime preload protects the effective Next.js process.
+- Maintenance markers (PREPARING, REPLACING, PROMOTING, VERIFYING), canonical path validation, staging, quarantine, database replacement, security generation rotation and evidence-based recovery. Incomplete or incompatible states fail closed.
+- Recovery commands: `npm run db:recover` and `npm run db:recover -- --use-previous --confirm-operation=<operation-id>`. Actual process interruptions, candidate recovery, rejection of invalid artifacts and explicit previous-database recovery with a new generation were validated. Persistent data is preserved; sessions and guest/pending carts are removed where applicable.
+- V02.08: a worker surviving its parent could not be reproduced; no protection loss was observed. V03.11: recovery confirmed through independent evidence, but final Node exit code was not captured because the npm launcher timed out. Durability evidence covers process interruption, not OS crash or power loss. No global SQLite/filesystem atomicity or detection of coherent rollback of the entire operational bundle is claimed. Linux/Docker validation remains deferred to Phase 09.
+- Committed and pushed as `1b2f081` (`feat(database): implement maintenance and recovery foundation`).
+
+**Block 2 — Database Reset & Baseline Restore**
+
+- `npm run db:reset` creates a migrated and secured REQUIRED database with new identity and security generation, nine empty domain tables, no ADMIN or baseline, and no seed password requirement. Startup is rejected until seed completes.
+- `npm run db:restore-baseline` creates a READY baseline version 1 database with three categories, twelve products, one Argon2id ADMIN and total stock 200. New identity and generation; previous functional data removed from active state and previous database preserved in quarantine.
+- Both operations use exclusive locking, staging, maintenance markers and approved replacement. Missing or invalid restore-baseline password is rejected without changing the active database or creating operational artifacts. `--yes` is restricted to the approved isolated CI context; local simulation passed, real GitHub Actions runner validation is deferred to Phase 09.
+
+**Block 3 — Database Backup & Restore**
+
+- `npm run db:backup` is offline under exclusive locking, with WAL checkpoint, closed connections, consistent SQLite copy, integrity and foreign-key checks, SHA-256 checksum and manifest. Only complete backups are published at `backups/<backupId>/shophub.sqlite` and `backups/<backupId>/manifest.json`. Functional data, identity and generation remain unchanged; master key, secrets and generation file are excluded.
+- `npm run db:restore -- <backupId>` validates backup ID, manifest, checksum, schema, migration history and master key identifier before staged replacement. Users, password hashes, catalog, stock, account carts, cart items, orders, order items, payments and idempotency data are preserved; sessions and guest/pending carts and their items are removed. Generation rotates; master key identifier and historical checkout subject key are preserved. Original backup is retained, previous active database quarantined, and final verification performed.
+- Individual rejection checks passed for invalid checksum, invalid manifest, incompatible master key identifier, schema version and migration history. The defect “Backup accepts a REQUIRED database that cannot be restored” was fixed and functionally verified: REQUIRED is rejected without backup, marker or new artifact creation.
+- A Codex resource interruption occurred after functional validation had completed; recovered evidence confirmed completion including final verify, and only outstanding cleanup was performed. No tests were repeated. Restore supports compatible schema/history only; general backup upgrade support is not established. Checksum provides integrity, not cryptographic manifest authenticity.
+
+**Block 4 — Targeted Cleanup**
+
+- `npm run db:cleanup -- sessions`, `npm run db:cleanup -- guest-carts`, `npm run db:cleanup -- all`. Explicit scope validation, shared operational lock, online execution, canonical path, maintenance and readiness checks. Expired/revoked sessions use 24-hour retention from the earliest applicable timestamp; expired guest/pending carts and their items are removed by cascade. Account carts and persistent data are preserved.
+- Consistent temporal cutoff; IMMEDIATE transactions with selection, eligibility revalidation and deletion in the same transaction. Maximum 100 primary records per batch, ten batches and 1000 primary records per scope per invocation, independent scope limits. Failed batch rolls back; previously committed batches and reported counts are preserved. Identity and generation remain unchanged.
+- TypeScript, ESLint and Git whitespace checks passed. V01–V06 all PASS: session eligibility (four removed, three preserved); guest cart eligibility and cascade (two carts, four items removed); batch limits (1050 eligible records per scope, ten batches of 100, then 50, then zero); failed-batch rollback (100 committed, second batch rolled back, remaining 150 subsequently removed); online protection (HTTP 200 before and after cleanup under npm start, maintenance and REQUIRED rejected); identity, generation ID, epoch, master key identifier, historical checkout subject key and READY preserved. Final verify exit code 0.
+- Temporary harness instrumentation and fault injection did not modify SUT code or schema. No permanent validation changes, temporary validation artifacts or processes remained. Block 4 modified `package.json` and added `scripts/database/cleanup.ts` and `server/operations/cleanup.ts`.
+
+Blocks 2–4 were committed together at Phase 04 closure as `3e03adc` (`feat(database): complete database lifecycle management`): 16 files changed, 637 insertions, 19 deletions, nine new files. Push to `origin/master` succeeded on 2026-11-29; the user confirmed clean and synchronized Git status. Git commit-graph and Windows LF/CRLF warnings were non-blocking.
+
+### Part 8 — Final Database Validation & Approval
+
+CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS. Technical closure approved on 2026-11-29. Final assessment reused the approved Parts 1–7 evidence; no new implementation, repository audit, runtime tests or Codex execution was required.
+
+| Step | Result |
+|---|---|
+| 1 — Scope Review | CLOSED — APPROVED |
+| 2 — Final Database Review & Approval | CLOSED — APPROVED |
+| 3 — Repository Integration | CLOSED — PASS |
+| 4 — Roadmap Update & Phase Closure | Final closure recorded in v1.8; publication pending |
+
+- All nine exit-criterion elements are covered: compatible persistence stack, schema, repositories, migrations, Argon2id ADMIN seed, master key, security generation, readiness metadata and controlled lifecycle. This is requirements coverage, not a test pass rate. Integration evidence includes restore-baseline, backup/restore, recovery, online cleanup and application startup.
+- All ten planned database commands are implemented and validated within their approved scopes: migrate, security:init, seed, verify, reset, restore-baseline, backup, restore, recover and cleanup. Explicit preparation remains migrate → security:init → seed → verify → start. Build remains independent of operational database and secrets.
+- No known open SUT defects or active technical blockers at technical closure. All previously accepted limitations remain in force, including partial/BLOCKED validations in Parts 5–6, readonly integrity_check limitations, unverified SQLITE_LOCKED propagation, unbenchmarked search, historical documentary correction, conditional security risks, legacy lint/regression observations, future migration/backup upgrade limitations and Part 7 recovery/durability boundaries. Direct Next CLI bypass remains unsupported. Linux, Docker and real CI validation remain assigned to Phase 09.
+- Repository integration baseline: `master`, `3e03adc`, pushed and clean as confirmed by the user before the roadmap update. Relevant preceding commits: `02ef3d68` (repository layer), `3300eed` (security foundation), `69790d24` (deterministic baseline/readiness), `1b2f081` (maintenance/recovery foundation). Publication of this roadmap is a separate documentation activity.
+- Phase 04 technical exit criterion is satisfied with accepted validation limitations. No functional REST API, Service Layer, frontend integration, authentication or authorization implementation is implied by this closure. Phase 05 may begin after roadmap publication and user approval.
+
 ### Working agreement
-ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Codex may perform explicitly authorized technical validations; ChatGPT may prepare roadmap updates directly. Request complete diffs for all modified files. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use one numbered ChatGPT and Codex session per phase where practical. Close each phase with an updated roadmap and a self-contained continuity prompt.
+ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Codex may perform explicitly authorized technical validations; ChatGPT may prepare roadmap updates directly. Request complete diffs for all modified files. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use session names in the format `ShopHub QA Playground XX.XX Topic`; renew ChatGPT and Codex sessions independently only when justified by scope, complexity or accumulated context. Prefer user-executed routine Git operations. Close each phase with an updated roadmap and a self-contained continuity prompt.
 
 ### Next action
-Phase 04 — Part 7 — Database Lifecycle Management is NEXT. Complete Part 6 commit and push with separate user authorization, then begin Part 7 with a scope review against Architecture Baseline v1.1 and the implemented foundations after receiving the continuity prompt and user approval. Part 8 and subsequent phases retain their approved scope and sequence. Architecture Baseline v1.1 and Repository Layer Approved Design v1.0 remain unchanged.
+Phase 05 — REST API Implementation is NEXT. After publishing Roadmap v1.8 and approving Phase 04 closure, begin with a scope review against Architecture Baseline v1.1, Repository Layer Approved Design v1.0 and the implemented database foundations, using the next session continuity prompt. Preserve the approved 44 REST operations, business services, validation, error contracts, OpenAPI/Swagger, health and logging scope. Protected capabilities remain fail-closed until Phase 07. No implementation is authorized by this roadmap alone. Architecture Baseline v1.1 and Repository Layer Approved Design v1.0 remain unchanged.
