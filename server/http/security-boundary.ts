@@ -1,0 +1,36 @@
+import "server-only";
+
+import { ApplicationError } from "./application-error.ts";
+
+const publicOperation = Symbol("public-operation");
+const authenticatedOperation = Symbol("authenticated-operation");
+const administrativeOperation = Symbol("administrative-operation");
+const protectedGuestOperation = Symbol("protected-guest-operation");
+
+export const operationSecurity = Object.freeze({
+  public: publicOperation,
+  authenticated: authenticatedOperation,
+  administrative: administrativeOperation,
+  protectedGuest: protectedGuestOperation,
+});
+
+export type OperationSecurity =
+  (typeof operationSecurity)[keyof typeof operationSecurity];
+
+export function enforceSecurityBoundary(requirement: OperationSecurity): void {
+  if (requirement === publicOperation) return;
+
+  if (
+    requirement !== authenticatedOperation &&
+    requirement !== administrativeOperation &&
+    requirement !== protectedGuestOperation
+  ) {
+    throw new TypeError("A server-defined operation security requirement is required.");
+  }
+
+  throw new ApplicationError({
+    status: 503,
+    code: "SERVICE_UNAVAILABLE",
+    publicDetail: "This operation is unavailable until its security requirements are implemented.",
+  });
+}
