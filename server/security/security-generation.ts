@@ -85,8 +85,11 @@ export function createNextSecurityGeneration(
   databaseInstanceId: string,
   masterKey: string,
   knownGenerations: readonly SecurityGeneration[],
+  minimumEpoch = 0,
 ): SecurityGeneration {
-  let maximumEpoch = 0;
+  // A validated backup provides an epoch floor, not authenticated generation evidence.
+  if (!Number.isSafeInteger(minimumEpoch) || minimumEpoch < 0) throw new Error("Invalid security generation epoch floor.");
+  let maximumEpoch = minimumEpoch;
   for (const value of knownGenerations) {
     const known = authenticateSecurityGeneration(value, masterKey);
     if (known.environment !== config.environment || known.instanceId !== config.instanceId) {

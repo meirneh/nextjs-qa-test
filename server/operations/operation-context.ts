@@ -4,8 +4,8 @@ import path from "node:path";
 
 import type { GeneralConfig } from "../config/index.ts";
 import { validateInstanceDataPath } from "../paths/instance-path-validation.ts";
-import { resolveOperationalBundlePaths, resolveStagingOperationPath } from "../paths/operational-bundle-paths.ts";
-import { createStagingOperationDirectory } from "../paths/operational-directory-management.ts";
+import { resolveBackupDirectoryPath, resolveOperationalBundlePaths, resolveStagingOperationPath } from "../paths/operational-bundle-paths.ts";
+import { createStagingOperationDirectory, ensureOperationalDirectory } from "../paths/operational-directory-management.ts";
 import { assertOperationalLock } from "./operational-lock.ts";
 import type { OperationalLock } from "./operational-lock.ts";
 
@@ -28,14 +28,23 @@ export interface OperationContext {
   readonly databasePath: string;
   readonly generationPath: string;
   readonly markerPath: string;
+  readonly backupId: string;
+  readonly backupDirectory: string;
+  readonly pendingBackupDirectory: string;
+  readonly backupDatabasePath: string;
+  readonly backupManifestPath: string;
+  readonly pendingBackupDatabasePath: string;
+  readonly pendingBackupManifestPath: string;
 }
 const contexts = new WeakMap<OperationContext, OperationalLock>();
 
-export function resolveOperationContext(lock: OperationalLock, operationId: string, operationType: OperationType): OperationContext {
+export function resolveOperationContext(lock: OperationalLock, operationId: string, operationType: OperationType, backupId = operationId): OperationContext {
   const bundle = resolveOperationalBundlePaths(assertOperationalLock(lock, true));
   if (!["RESET", "RESTORE_BASELINE", "RESTORE"].includes(operationType)) throw new Error("Invalid operation type.");
   const stagingDirectory = resolveStagingOperationPath(bundle, operationId);
   const quarantineDirectory = path.join(stagingDirectory, "quarantine");
+  const backupDirectory = resolveBackupDirectoryPath(bundle, backupId);
+  const pendingBackupDirectory = path.join(bundle.backupsDir, `.${backupId}.pending`);
   const context = Object.freeze({
     operationId, operationType, rootDir: bundle.rootDir, stagingDirectory, quarantineDirectory,
     candidateDatabasePath: path.join(stagingDirectory, "candidate.sqlite"),
@@ -48,6 +57,11 @@ export function resolveOperationContext(lock: OperationalLock, operationId: stri
     recoveryDatabasePath: path.join(stagingDirectory, "recovery-candidate.sqlite"),
     databasePath: bundle.databaseFile, generationPath: bundle.securityGenerationFile,
     markerPath: bundle.maintenanceMarkerFile,
+    backupId, backupDirectory, pendingBackupDirectory,
+    backupDatabasePath: path.join(backupDirectory, "shophub.sqlite"),
+    backupManifestPath: path.join(backupDirectory, "manifest.json"),
+    pendingBackupDatabasePath: path.join(pendingBackupDirectory, "shophub.sqlite"),
+    pendingBackupManifestPath: path.join(pendingBackupDirectory, "manifest.json"),
   });
   contexts.set(context, lock);
   return context;
@@ -69,7 +83,8 @@ export function assertOperationConfig(context: OperationContext, config: General
 function resourcePaths(context: OperationContext): string[] {
   return [context.candidateDatabasePath, context.pendingGenerationPath, context.previousDatabasePath,
     context.previousGenerationPath, context.abandonedDatabasePath, context.abandonedGenerationPath,
-    context.displacedDatabasePath, context.recoveryDatabasePath, context.databasePath, context.generationPath, context.markerPath];
+    context.displacedDatabasePath, context.recoveryDatabasePath, context.databasePath, context.generationPath, context.markerPath,
+    context.backupDatabasePath, context.backupManifestPath, context.pendingBackupDatabasePath, context.pendingBackupManifestPath];
 }
 
 function inspectDirectory(context: OperationContext, directory: string): Stats {
@@ -109,6 +124,35 @@ export function createOperationDirectories(context: OperationContext): void {
   createStagingOperationDirectory(assertOperationalLock(lock, true), context.operationId);
   mkdirSync(context.quarantineDirectory, { mode: 0o700 });
   inspectDirectory(context, context.quarantineDirectory);
+}
+
+export function createPendingBackupDirectory(context: OperationContext): void {
+  const lock = assertOperationContext(context);
+  ensureOperationalDirectory(assertOperationalLock(lock, true), "backups");
+  assertBackupDestinationAbsent(context);
+  mkdirSync(context.pendingBackupDirectory, { mode: 0o700 });
+  inspectDirectory(context, context.pendingBackupDirectory);
+}
+
+function assertBackupDestinationAbsent(context: OperationContext): void {
+  inspectDirectory(context, path.dirname(context.backupDirectory));
+  try { lstatSync(context.backupDirectory); }
+  catch (error) {
+    if (error !== null && typeof error === "object" && "code" in error && error.code === "ENOENT") return;
+    throw error;
+  }
+  throw new Error("An existing backup must never be overwritten.");
+}
+
+export function publishBackupDirectory(context: OperationContext): void {
+  assertBackupDestinationAbsent(context);
+  inspectDirectory(context, context.pendingBackupDirectory);
+  flushOperationFile(context, context.pendingBackupDatabasePath);
+  flushOperationFile(context, context.pendingBackupManifestPath);
+  // Only a completely validated directory is published. The exclusive lock
+  // serializes cooperating writers; OS crash/power-loss guarantees are unchanged.
+  renameSync(context.pendingBackupDirectory, context.backupDirectory);
+  inspectDirectory(context, context.backupDirectory);
 }
 
 export function flushOperationFile(context: OperationContext, file: string): void {

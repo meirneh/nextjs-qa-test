@@ -22,22 +22,28 @@ import { assertOperationConfig, inspectOperationPath } from "./operation-context
 import type { OperationContext } from "./operation-context.ts";
 
 export function withOperationalDatabase<T>(context: OperationContext, file: string, runtime: RuntimeConfig,
-  work: (database: ShopHubDatabase, connection: Database.Database) => T): T {
+  work: (database: ShopHubDatabase, connection: Database.Database) => T, readonly = false): T {
   assertOperationConfig(context, runtime.general);
   if (![context.databasePath, context.candidateDatabasePath, context.previousDatabasePath,
-    context.abandonedDatabasePath, context.displacedDatabasePath, context.recoveryDatabasePath].includes(file)) {
+    context.abandonedDatabasePath, context.displacedDatabasePath, context.recoveryDatabasePath,
+    context.backupDatabasePath, context.pendingBackupDatabasePath].includes(file) || (file === context.backupDatabasePath && !readonly)) {
     throw new Error("The database is not an explicit operation target.");
   }
   const before = inspectOperationPath(context, file);
   if (before === undefined) throw new Error("The operational database must exist.");
   for (const suffix of ["-wal", "-shm", "-journal"]) inspectOperationPath(context, `${file}${suffix}`);
-  const connection = new Database(file, { fileMustExist: true, timeout: runtime.sqliteBusyTimeoutMs });
+  const connection = new Database(file, { fileMustExist: true, readonly, timeout: runtime.sqliteBusyTimeoutMs });
   try {
-    configureConnection(connection, runtime.sqliteBusyTimeoutMs);
-    connection.pragma("synchronous = FULL");
-    if (connection.pragma("synchronous", { simple: true }) !== 2) throw new Error("Operational SQLite durability configuration failed.");
-    connection.pragma("locking_mode = EXCLUSIVE");
-    connection.exec("BEGIN EXCLUSIVE; COMMIT;");
+    if (readonly) {
+      connection.pragma("foreign_keys = ON");
+      connection.exec("BEGIN");
+    } else {
+      configureConnection(connection, runtime.sqliteBusyTimeoutMs);
+      connection.pragma("synchronous = FULL");
+      if (connection.pragma("synchronous", { simple: true }) !== 2) throw new Error("Operational SQLite durability configuration failed.");
+      connection.pragma("locking_mode = EXCLUSIVE");
+      connection.exec("BEGIN EXCLUSIVE; COMMIT;");
+    }
     const current = inspectOperationPath(context, file);
     if (current === undefined || current.dev !== before.dev || current.ino !== before.ino) throw new Error("Operational database changed.");
     const result = work(drizzle(connection, { schema }), connection);
@@ -66,7 +72,7 @@ export function migrateNewOperationalDatabase(database: ShopHubDatabase, identit
 }
 
 export function inspectDatabase(context: OperationContext, file: string, runtime: RuntimeConfig,
-  generation?: SecurityGeneration, expected?: "REQUIRED" | "READY", sanitized = false): SystemState {
+  generation?: SecurityGeneration, expected?: "REQUIRED" | "READY", sanitized = false, readonly = false): SystemState {
   return withOperationalDatabase(context, file, runtime, (database, connection) => {
     assertOperationalSchema(database);
     const state = readSystemState(database);
@@ -74,7 +80,7 @@ export function inspectDatabase(context: OperationContext, file: string, runtime
       state.masterKeyId !== computeMasterKeyId(runtime.authMasterKey)) throw new Error("Operational database identity or key is incompatible.");
     if (generation !== undefined) assertSecurityGenerationPair(runtime.general, state, generation, runtime.authMasterKey);
     assertInitializationState(database, state, expected ?? state.initializationStatus);
-    // Operational staging uses a read-write connection; ordinary db:verify remains readonly.
+    // Published backups use a read-only snapshot; ordinary staging remains read-write.
     const integrity = connection.pragma("integrity_check") as { integrity_check: string }[];
     if (integrity.length !== 1 || integrity[0].integrity_check !== "ok" || (connection.pragma("foreign_key_check") as unknown[]).length !== 0) {
       throw new Error("Operational database integrity verification failed.");
@@ -84,7 +90,7 @@ export function inspectDatabase(context: OperationContext, file: string, runtime
       throw new Error("A replacement database must not retain sessions or guest carts.");
     }
     return state;
-  });
+  }, readonly);
 }
 
 export function bindDatabaseGeneration(context: OperationContext, file: string, runtime: RuntimeConfig,

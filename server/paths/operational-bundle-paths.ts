@@ -41,6 +41,15 @@ function joinDescendant(parentDir: string, name: string): string {
   return candidatePath;
 }
 
+export function resolveBackupDirectoryPath(bundle: OperationalBundlePaths, backupId: string): string {
+  validateRoot(bundle.rootDir);
+  if (bundle.backupsDir !== path.join(bundle.rootDir, "backups") ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(backupId)) {
+    throw new Error("Backup selection requires a canonical lowercase UUID v4 within the instance backups directory.");
+  }
+  return joinDescendant(bundle.backupsDir, backupId);
+}
+
 // The consumer must obtain instancePath through validateInstanceDataPath().
 // These lexical checks do not establish provenance or physical filesystem safety.
 export function resolveOperationalBundlePaths(

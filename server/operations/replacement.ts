@@ -28,7 +28,8 @@ export function preparePendingGeneration(context: OperationContext, runtime: Run
   const state = withOperationalDatabase(context, context.candidateDatabasePath, runtime, (database) => readSystemState(database));
   if (state === undefined || state.environment !== runtime.general.environment || state.instanceId !== runtime.general.instanceId ||
     (state.masterKeyId !== null && state.masterKeyId !== computeMasterKeyId(runtime.authMasterKey))) throw new Error("Candidate identity is incompatible.");
-  const generation = createNextSecurityGeneration(runtime.general, state.databaseInstanceId, runtime.authMasterKey, known);
+  const generation = createNextSecurityGeneration(runtime.general, state.databaseInstanceId, runtime.authMasterKey, known,
+    context.operationType === "RESTORE" ? state.activeGenerationEpoch ?? 0 : 0);
   if (state.activeGenerationEpoch !== null && generation.epoch <= state.activeGenerationEpoch) throw new Error("Candidate generation history must be supplied and authenticated.");
   writeOperationDocument(context, context.pendingGenerationPath, generation, false);
   bindDatabaseGeneration(context, context.candidateDatabasePath, runtime, state, generation, true);

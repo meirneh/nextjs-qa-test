@@ -149,8 +149,8 @@ export function writeMaintenanceMarker(context: OperationContext, marker: Mainte
   return validated;
 }
 
-export function beginMaintenance(lock: OperationalLock, runtime: RuntimeConfig, operationType: OperationType): OperationContext {
-  const context = resolveOperationContext(lock, generateSecurityIdentifier(), operationType);
+export function beginMaintenance(lock: OperationalLock, runtime: RuntimeConfig, operationType: OperationType, backupId?: string): OperationContext {
+  const context = resolveOperationContext(lock, generateSecurityIdentifier(), operationType, backupId);
   assertOperationConfig(context, runtime.general);
   if (inspectOperationPath(context, context.markerPath) !== undefined || inspectOperationPath(context, `${context.markerPath}.next`) !== undefined) {
     throw new Error("An existing maintenance operation requires explicit recovery.");
