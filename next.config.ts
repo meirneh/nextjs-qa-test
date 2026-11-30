@@ -7,8 +7,12 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "images.unsplash.com",
+        port: "",
+        pathname: "/photo-*",
+        search: "?w=500&h=500&fit=crop",
       },
     ],
+    maximumRedirects: 0,
   },
 };
 
