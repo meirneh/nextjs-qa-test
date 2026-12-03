@@ -6,12 +6,14 @@ const publicOperation = Symbol("public-operation");
 const authenticatedOperation = Symbol("authenticated-operation");
 const administrativeOperation = Symbol("administrative-operation");
 const protectedGuestOperation = Symbol("protected-guest-operation");
+const identityOperation = Symbol("identity-operation");
 
 export const operationSecurity = Object.freeze({
   public: publicOperation,
   authenticated: authenticatedOperation,
   administrative: administrativeOperation,
   protectedGuest: protectedGuestOperation,
+  identity: identityOperation,
 });
 
 export type OperationSecurity =
@@ -23,7 +25,8 @@ export function enforceSecurityBoundary(requirement: OperationSecurity): void {
   if (
     requirement !== authenticatedOperation &&
     requirement !== administrativeOperation &&
-    requirement !== protectedGuestOperation
+    requirement !== protectedGuestOperation &&
+    requirement !== identityOperation
   ) {
     throw new TypeError("A server-defined operation security requirement is required.");
   }
