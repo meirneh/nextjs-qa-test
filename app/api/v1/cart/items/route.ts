@@ -1,0 +1,57 @@
+import { ApplicationError } from "@/server/http/application-error.ts";
+import { getRequestContext } from "@/server/http/request-context.ts";
+import type { RequestContext } from "@/server/http/request-context.ts";
+import { errorResponse } from "@/server/http/responses.ts";
+import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { logEvent } from "@/server/logging/logger.ts";
+
+export const runtime = "nodejs";
+
+function failure(context: RequestContext, error: unknown, operationId: string): Response {
+  logEvent({
+    level: error instanceof ApplicationError ? "warn" : "error",
+    event: "cart.requestFailed",
+    requestId: context.requestId,
+    operationId,
+    code: error instanceof ApplicationError ? error.options.code : "INTERNAL_ERROR",
+  });
+  return errorResponse(context, error);
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const context = getRequestContext(request);
+  try {
+    enforceSecurityBoundary(operationSecurity.cartActor);
+    throw new Error("The cart actor security boundary did not fail closed.");
+  } catch (error) {
+    return failure(context, error, "addCartItem");
+  }
+}
+
+export async function DELETE(request: Request): Promise<Response> {
+  const context = getRequestContext(request);
+  try {
+    enforceSecurityBoundary(operationSecurity.cartActor);
+    throw new Error("The cart actor security boundary did not fail closed.");
+  } catch (error) {
+    return failure(context, error, "clearCart");
+  }
+}
+
+function methodNotAllowed(request: Request): Response {
+  const context = getRequestContext(request);
+  return failure(context, new ApplicationError({
+    status: 405,
+    code: "METHOD_NOT_ALLOWED",
+    publicDetail: "Method not allowed.",
+    allow: "POST, DELETE",
+  }), "cartItemsMethodNotAllowed");
+}
+
+export {
+  methodNotAllowed as GET,
+  methodNotAllowed as PUT,
+  methodNotAllowed as PATCH,
+  methodNotAllowed as HEAD,
+  methodNotAllowed as OPTIONS,
+};
