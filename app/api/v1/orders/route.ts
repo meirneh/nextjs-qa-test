@@ -29,7 +29,7 @@ export async function GET(request: Request): Promise<Response> {
     enforceSecurityBoundary(operationSecurity.authenticated);
     throw new Error("The order history security boundary did not fail closed.");
   } catch (error) {
-    return failure(context, error, "orderHistory");
+    return failure(context, error, "listOrders");
   }
 }
 
