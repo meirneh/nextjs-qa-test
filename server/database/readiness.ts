@@ -15,10 +15,20 @@ import { assertConfiguredInstancePath, assertHistory, assertOfficialMigrations, 
 import * as schema from "./schema/index.ts";
 import { readSystemState } from "./system-state.ts";
 
+export type DatabaseReadinessState = "DOWN" | "NOT_READY";
+
+type ReadinessStage = Readonly<{
+  description: string;
+  state: DatabaseReadinessState;
+}>;
+
 export class DatabaseReadinessError extends Error {
-  constructor(message: string) {
+  readonly state: DatabaseReadinessState;
+
+  constructor(message: string, state: DatabaseReadinessState) {
     super(message);
     this.name = "DatabaseReadinessError";
+    this.state = state;
   }
 }
 
@@ -27,20 +37,29 @@ export class DatabaseReadinessError extends Error {
 export function checkDatabaseReadiness(
   additionalChecks?: (connection: Database.Database) => void,
 ): void {
-  let stage = "validating runtime configuration";
+  let stage: ReadinessStage = {
+    description: "validating runtime configuration",
+    state: "NOT_READY",
+  };
   let connection: Database.Database | undefined;
   let failure: DatabaseReadinessError | undefined;
   try {
     const runtime = getRuntimeConfig();
     const config = runtime.general;
-    stage = "validating canonical instance paths and maintenance boundary";
+    stage = {
+      description: "validating canonical instance paths and maintenance boundary",
+      state: "NOT_READY",
+    };
     const instance = validateInstanceDataPath(config.dataDir);
     assertConfiguredInstancePath(config, instance);
     const paths = resolveOperationalBundlePaths(instance);
     validateOperationalDirectory(instance, "database");
     rejectMaintenance(instance, paths);
 
-    stage = "validating existing database and SQLite sidecar paths";
+    stage = {
+      description: "validating existing database and SQLite sidecar paths",
+      state: "DOWN",
+    };
     for (const file of [paths.databaseFile, paths.databaseWalFile, paths.databaseShmFile]) {
       if (file !== paths.databaseFile && !entryExists(file)) continue;
       const stats = lstatSync(file);
@@ -49,10 +68,16 @@ export function checkDatabaseReadiness(
       }
     }
 
-    stage = "reading official migration artifacts";
+    stage = {
+      description: "reading official migration artifacts",
+      state: "NOT_READY",
+    };
     const migrations = readMigrationFiles({ migrationsFolder: path.join(PROJECT_ROOT, "database", "migrations") });
     assertOfficialMigrations(migrations);
-    stage = "opening a dedicated existing read-only database";
+    stage = {
+      description: "opening a dedicated existing read-only database",
+      state: "DOWN",
+    };
     connection = new Database(paths.databaseFile, {
       readonly: true,
       fileMustExist: true,
@@ -63,22 +88,40 @@ export function checkDatabaseReadiness(
 
     // A deferred read transaction keeps database checks on one WAL-compatible snapshot.
     readConnection.transaction(() => {
-      stage = "checking migration history and schema compatibility";
+      stage = {
+        description: "checking migration history and schema compatibility",
+        state: "NOT_READY",
+      };
       assertHistory(database, migrations);
       assertSchema(database);
-      stage = "checking database identity, master key and authenticated security generation";
+      stage = {
+        description: "checking database identity, master key and authenticated security generation",
+        state: "NOT_READY",
+      };
       const state = readSystemState(database);
       if (state === undefined || verifyDatabaseSecurityGeneration(config, state, runtime.authMasterKey) === undefined) {
         throw new Error("Initialized database identity and security are required.");
       }
-      stage = "checking READY status, baseline version and initialization timestamp";
+      stage = {
+        description: "checking READY status, baseline version and initialization timestamp",
+        state: "NOT_READY",
+      };
       assertReadyMetadata(state);
-      stage = "checking for an active ADMIN";
+      stage = {
+        description: "checking for an active ADMIN",
+        state: "NOT_READY",
+      };
       assertActiveAdministrator(database);
 
-      stage = "running explicit additional read-only checks";
+      stage = {
+        description: "running explicit additional read-only checks",
+        state: "NOT_READY",
+      };
       additionalChecks?.(readConnection);
-      stage = "rechecking canonical paths and maintenance boundary";
+      stage = {
+        description: "rechecking canonical paths and maintenance boundary",
+        state: "NOT_READY",
+      };
       const current = validateInstanceDataPath(config.dataDir);
       if (current.canonicalPath !== instance.canonicalPath) {
         throw new Error("The canonical instance path changed during readiness checks.");
@@ -86,18 +129,24 @@ export function checkDatabaseReadiness(
       assertConfiguredInstancePath(config, current);
       validateOperationalDirectory(current, "database");
       rejectMaintenance(current, paths);
-      stage = "completing the read-only snapshot";
+      stage = {
+        description: "completing the read-only snapshot",
+        state: "NOT_READY",
+      };
     }).deferred();
   } catch {
     // Native errors, SQL values and configuration values never enter diagnostics.
-    failure = new DatabaseReadinessError(`Database readiness failed while ${stage}.`);
+    failure = new DatabaseReadinessError(`Database readiness failed while ${stage.description}.`, stage.state);
   } finally {
     try {
       connection?.close();
     } catch {
-      failure = new DatabaseReadinessError(failure === undefined
-        ? "Database readiness failed to close its dedicated connection."
-        : `${failure.message} Dedicated connection cleanup also failed.`);
+      failure = new DatabaseReadinessError(
+        failure === undefined
+          ? "Database readiness failed to close its dedicated connection."
+          : `${failure.message} Dedicated connection cleanup also failed.`,
+        failure?.state ?? "NOT_READY",
+      );
     }
   }
   if (failure !== undefined) throw failure;
