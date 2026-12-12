@@ -1,22 +1,153 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
+import { apiClient } from "@/lib/api-client/client";
+import { NetworkError, RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckoutFormData } from "@/types/product";
 
+type CheckoutFormFields = Omit<CheckoutFormData, "cardNumber" | "cardName" | "expiryDate" | "cvv">;
+type PaymentScenario = "APPROVED" | "REJECTED";
+
+interface CheckoutRequest {
+  confirmationToken: string;
+  customer: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+  };
+  shipping: {
+    address: string;
+    city: string;
+    state: string;
+    zipCode: string;
+  };
+  payment: {
+    scenario: PaymentScenario;
+  };
+}
+
+interface CheckoutConfirmation {
+  confirmationToken: string;
+  expiresAt: string;
+}
+
+interface CheckoutResult {
+  orderId: string;
+  orderNumber: string;
+  status: "CONFIRMED" | "PAYMENT_FAILED";
+  createdAt: string;
+  totals: {
+    subtotalMinor: number;
+    taxRateBps: 1000;
+    taxMinor: number;
+    shippingMinor: 0;
+    totalMinor: number;
+    currency: "USD";
+  };
+  payment: {
+    reference: string;
+    result: "APPROVED" | "REJECTED";
+    amountMinor: number;
+    currency: "USD";
+    rejectionCode: string | null;
+    processedAt: string;
+  };
+}
+
+interface PendingCheckoutAttempt {
+  idempotencyKey: string;
+  confirmationToken?: string;
+  request?: CheckoutRequest;
+}
+
+type SubmissionState = "idle" | "submitting" | "uncertain" | "completed";
+
+function errorMessage(error: unknown): string {
+  if (!(error instanceof RestApiError)) {
+    if (error instanceof NetworkError) return "Unable to reach the checkout service.";
+    if (error instanceof RequestAbortedError) return "The checkout request was cancelled. Retry the order request.";
+    return "Unable to complete checkout.";
+  }
+
+  switch (error.problem?.code) {
+    case "CONFIRMATION_EXPIRED":
+      return "The checkout confirmation has expired. Review the cart and try again.";
+    case "CONFIRMATION_STALE":
+      return "The cart changed before checkout. Review the cart and try again.";
+    case "CONFIRMATION_KEY_MISMATCH":
+      return "The checkout confirmation is no longer valid. Review the cart and try again.";
+    case "PRICE_CHANGED":
+      return "A product price changed before checkout. Review the cart and try again.";
+    case "CART_EMPTY":
+      return "The cart is empty. Add products before checking out.";
+    case "PRODUCT_ARCHIVED":
+      return "A product in the cart is no longer available. Review the cart and try again.";
+    case "CATEGORY_ARCHIVED":
+      return "A product category in the cart is no longer available. Review the cart and try again.";
+    case "IDEMPOTENCY_KEY_REUSED":
+      return "This checkout attempt cannot be reused with different information.";
+    case "STOCK_INSUFFICIENT":
+      return "Some products are no longer available in the requested quantity.";
+    case "MONEY_LIMIT_EXCEEDED":
+      return "The cart total exceeds the supported limit.";
+    case "SERVICE_UNAVAILABLE":
+      return "Checkout is temporarily unavailable. Retry the order request.";
+    default:
+      return error.problem?.detail || "Unable to complete checkout.";
+  }
+}
+
+function isDefinitiveInitialOrderRejection(error: unknown): boolean {
+  if (!(error instanceof RestApiError)) return false;
+
+  switch (error.problem?.code) {
+    case "CONFIRMATION_EXPIRED":
+    case "CONFIRMATION_STALE":
+    case "CONFIRMATION_KEY_MISMATCH":
+    case "PRICE_CHANGED":
+    case "CART_EMPTY":
+    case "PRODUCT_ARCHIVED":
+    case "CATEGORY_ARCHIVED":
+    case "STOCK_INSUFFICIENT":
+    case "MONEY_LIMIT_EXCEEDED":
+    case "INVALID_IDEMPOTENCY_KEY":
+    case "VALIDATION_ERROR":
+    case "INVALID_TYPE":
+    case "OUT_OF_RANGE":
+    case "REQUEST_TOO_LARGE":
+      return true;
+    default:
+      return false;
+  }
+}
+
+function requireOrderId(result: CheckoutResult): string {
+  if (typeof result?.orderId !== "string" || result.orderId.length === 0) {
+    throw new Error("The checkout response did not identify an order.");
+  }
+  return result.orderId;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, getTotalPrice, clearCart } = useCart();
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isCompletingOrder, setIsCompletingOrder] = useState(false);
-  const [errors, setErrors] = useState<Partial<Record<keyof CheckoutFormData, string>>>({});
+  const { cart, summary, isLoading, isMutating, cartAvailable, mutationError, refreshCart } = useCart();
+  const items = cart?.items ?? [];
+  const [errors, setErrors] = useState<Partial<Record<keyof CheckoutFormFields, string>>>({});
+  const [checkoutError, setCheckoutError] = useState<string>();
+  const [submissionState, setSubmissionState] = useState<SubmissionState>("idle");
+  const [paymentScenario, setPaymentScenario] = useState<PaymentScenario>("APPROVED");
+  const pendingAttemptRef = useRef<PendingCheckoutAttempt | undefined>(undefined);
+  const submissionInFlightRef = useRef(false);
 
-  const [formData, setFormData] = useState<CheckoutFormData>({
+  const [formData, setFormData] = useState<CheckoutFormFields>({
     firstName: "",
     lastName: "",
     email: "",
@@ -25,25 +156,10 @@ export default function CheckoutPage() {
     city: "",
     state: "",
     zipCode: "",
-    cardNumber: "",
-    cardName: "",
-    expiryDate: "",
-    cvv: "",
   });
 
-  useEffect(() => {
-    // Don't redirect if we're completing an order or already processing
-    if (items.length === 0 && !isCompletingOrder && !isProcessing) {
-      router.push("/cart");
-    }
-  }, [items.length, router, isCompletingOrder, isProcessing]);
-
-  if (items.length === 0 && !isCompletingOrder) {
-    return null;
-  }
-
   const validateForm = (): boolean => {
-    const newErrors: Partial<Record<keyof CheckoutFormData, string>> = {};
+    const newErrors: Partial<Record<keyof CheckoutFormFields, string>> = {};
 
     // Personal Information Validation
     if (!formData.firstName.trim()) {
@@ -88,37 +204,11 @@ export default function CheckoutPage() {
       newErrors.zipCode = "ZIP code must be 5 digits";
     }
 
-    // Payment Validation
-    const cardRegex = /^\d{16}$/;
-    if (!formData.cardNumber.trim()) {
-      newErrors.cardNumber = "Card number is required";
-    } else if (!cardRegex.test(formData.cardNumber.replace(/\s/g, ""))) {
-      newErrors.cardNumber = "Card number must be 16 digits";
-    }
-
-    if (!formData.cardName.trim()) {
-      newErrors.cardName = "Cardholder name is required";
-    }
-
-    const expiryRegex = /^(0[1-9]|1[0-2])\/\d{2}$/;
-    if (!formData.expiryDate.trim()) {
-      newErrors.expiryDate = "Expiry date is required";
-    } else if (!expiryRegex.test(formData.expiryDate)) {
-      newErrors.expiryDate = "Format: MM/YY";
-    }
-
-    const cvvRegex = /^\d{3}$/;
-    if (!formData.cvv.trim()) {
-      newErrors.cvv = "CVV is required";
-    } else if (!cvvRegex.test(formData.cvv)) {
-      newErrors.cvv = "CVV must be 3 digits";
-    }
-
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleChange = (field: keyof CheckoutFormData, value: string) => {
+  const handleChange = (field: keyof CheckoutFormFields, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     // Clear error when user starts typing
     if (errors[field]) {
@@ -126,37 +216,195 @@ export default function CheckoutPage() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
-    if (!validateForm()) {
+    if (submissionInFlightRef.current || submissionState === "completed") {
       return;
     }
 
-    setIsProcessing(true);
-    setIsCompletingOrder(true);
+    const existingAttempt = pendingAttemptRef.current;
+    const recoveringAttempt = Boolean(existingAttempt?.request);
+    if (existingAttempt && !existingAttempt.request) {
+      return;
+    }
+    if (!existingAttempt && (
+      isLoading ||
+      isMutating ||
+      !cartAvailable ||
+      items.length === 0 ||
+      !summary?.totals ||
+      !summary.checkoutEligible ||
+      !summary.summaryToken
+    )) {
+      setCheckoutError("Checkout is unavailable until the cart is confirmed and eligible.");
+      return;
+    }
+    if (!existingAttempt && !validateForm()) return;
 
-    // Simulate payment processing
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    submissionInFlightRef.current = true;
+    setSubmissionState("submitting");
+    setCheckoutError(undefined);
+    let finalState: SubmissionState = "idle";
 
-    // Generate new order number and store it
-    const newOrderNumber = `ORD-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-    sessionStorage.setItem("orderNumber", newOrderNumber);
-    
-    // Clear cart before navigation (but isCompletingOrder flag prevents redirect)
-    clearCart();
-    
-    // Navigate to confirmation page
-    router.push("/confirmation");
+    try {
+      let attempt = existingAttempt;
+      if (attempt?.confirmationToken && attempt.request) {
+        const result = await apiClient.request<CheckoutResult>("/orders", {
+          method: "POST",
+          headers: { "Idempotency-Key": attempt.idempotencyKey },
+          body: attempt.request,
+        });
+        const orderId = requireOrderId(result);
+
+        pendingAttemptRef.current = undefined;
+        finalState = "completed";
+        setSubmissionState("completed");
+        try {
+          await refreshCart();
+        } catch {
+          // The order result remains authoritative if cart synchronization fails.
+        }
+        router.push(`/confirmation?orderId=${encodeURIComponent(orderId)}`);
+        return;
+      }
+
+      const idempotencyKey = attempt?.idempotencyKey ?? crypto.randomUUID();
+      attempt = { idempotencyKey };
+      pendingAttemptRef.current = attempt;
+
+      if (!summary || !summary.summaryToken) {
+        throw new Error("Checkout summary is unavailable.");
+      }
+
+      const confirmation = await apiClient.request<CheckoutConfirmation>("/cart/checkout-confirmation", {
+        method: "POST",
+        body: {
+          summaryToken: summary.summaryToken,
+          idempotencyKey,
+        },
+      });
+
+      const request: CheckoutRequest = {
+        confirmationToken: confirmation.confirmationToken,
+        customer: {
+          firstName: formData.firstName.trim(),
+          lastName: formData.lastName.trim(),
+          email: formData.email.trim().toLowerCase(),
+          phone: formData.phone.replace(/\D/g, ""),
+        },
+        shipping: {
+          address: formData.address.trim(),
+          city: formData.city.trim(),
+          state: formData.state.trim(),
+          zipCode: formData.zipCode.trim(),
+        },
+        payment: { scenario: paymentScenario },
+      };
+
+      pendingAttemptRef.current = {
+        idempotencyKey,
+        confirmationToken: confirmation.confirmationToken,
+        request,
+      };
+
+      const result = await apiClient.request<CheckoutResult>("/orders", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: request,
+      });
+      const orderId = requireOrderId(result);
+
+      pendingAttemptRef.current = undefined;
+      finalState = "completed";
+      setSubmissionState("completed");
+      try {
+        await refreshCart();
+      } catch {
+        // The order result remains authoritative if cart synchronization fails.
+      }
+      router.push(`/confirmation?orderId=${encodeURIComponent(orderId)}`);
+    } catch (error) {
+      const orderRequestWasSent = Boolean(pendingAttemptRef.current?.request);
+      const definitiveInitialRejection =
+        orderRequestWasSent &&
+        !recoveringAttempt &&
+        isDefinitiveInitialOrderRejection(error);
+
+      if (orderRequestWasSent && !definitiveInitialRejection) {
+        finalState = "uncertain";
+        setSubmissionState("uncertain");
+        setCheckoutError("The order result could not be confirmed. Retry the order request using the same attempt.");
+      } else {
+        pendingAttemptRef.current = undefined;
+        finalState = "idle";
+        setSubmissionState("idle");
+        setCheckoutError(errorMessage(error));
+        try {
+          await refreshCart();
+        } catch {
+          // Preserve the checkout error when cart synchronization fails.
+        }
+      }
+    } finally {
+      submissionInFlightRef.current = false;
+      setSubmissionState(finalState);
+    }
   };
 
-  const total = getTotalPrice() * 1.1;
+  const canRecoverPendingAttempt =
+    (submissionState === "uncertain" || submissionState === "submitting") &&
+    Boolean(pendingAttemptRef.current?.request);
+  const checkoutUnavailable = !cartAvailable || items.length === 0 || !summary?.totals || !summary.checkoutEligible || !summary.summaryToken;
+
+  if (canRecoverPendingAttempt) {
+    return (
+      <div className="container mx-auto px-4 py-16 text-center" data-testid="checkout-recovery">
+        <p className="text-destructive text-lg mb-6">The order result could not be confirmed.</p>
+        <p className="mb-6 text-sm text-muted-foreground">Retry the order request to resolve this checkout attempt.</p>
+        {checkoutError && <p className="mb-6 text-sm text-destructive" data-testid="checkout-error">{checkoutError}</p>}
+        <form onSubmit={handleSubmit}>
+          <Button type="submit" disabled={submissionState === "submitting"} data-testid="retry-order-button">
+            {submissionState === "submitting" ? "Retrying Order Request..." : "Retry Order Request"}
+          </Button>
+        </form>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return <div className="container mx-auto px-4 py-16 text-center" data-testid="checkout-loading">Loading cart...</div>;
+  }
+
+  if (checkoutUnavailable) {
+    return (
+      <div className="container mx-auto px-4 py-16 text-center" data-testid="checkout-unavailable">
+        <p className="text-destructive text-lg mb-6">Checkout is unavailable until the cart is confirmed and eligible.</p>
+        <Link href="/cart"><Button>Back to Cart</Button></Link>
+      </div>
+    );
+  }
+
+  if (!summary || !summary.totals || !summary.summaryToken) {
+    return null;
+  }
+
+  const totals = summary.totals;
+
+  const formatMoney = (valueMinor: number | null) => {
+    if (valueMinor === null) return "Unavailable";
+    return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: totals.currency,
+    }).format(valueMinor / 100);
+  };
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
       <h1 className="text-4xl md:text-5xl font-bold mb-8 md:mb-10" data-testid="checkout-title">
         Checkout
       </h1>
+      {Boolean(checkoutError || mutationError) && <p className="mb-6 text-sm text-destructive" data-testid="checkout-error">{checkoutError ?? "Unable to update the cart."}</p>}
 
       <form onSubmit={handleSubmit}>
         <div className="grid gap-8 lg:grid-cols-3">
@@ -322,78 +570,36 @@ export default function CheckoutPage() {
                 <CardTitle className="text-xl">Payment Information</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 md:space-y-5">
-                <div>
-                  <Label htmlFor="cardNumber">
-                    Card Number <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="cardNumber"
-                    placeholder="1234 5678 9012 3456"
-                    value={formData.cardNumber}
-                    onChange={(e) => handleChange("cardNumber", e.target.value)}
-                    data-testid="card-number-input"
-                  />
-                  {errors.cardNumber && (
-                    <p className="text-sm text-destructive mt-1" data-testid="card-number-error">
-                      {errors.cardNumber}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <Label htmlFor="cardName">
-                    Cardholder Name <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="cardName"
-                    value={formData.cardName}
-                    onChange={(e) => handleChange("cardName", e.target.value)}
-                    data-testid="card-name-input"
-                  />
-                  {errors.cardName && (
-                    <p className="text-sm text-destructive mt-1" data-testid="card-name-error">
-                      {errors.cardName}
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label htmlFor="expiryDate">
-                      Expiry Date <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      id="expiryDate"
-                      placeholder="MM/YY"
-                      value={formData.expiryDate}
-                      onChange={(e) => handleChange("expiryDate", e.target.value)}
-                      data-testid="expiry-input"
+                <p className="text-sm text-muted-foreground" data-testid="payment-info">
+                  ShopHub uses simulated payments. No real payment will be processed.
+                </p>
+                <fieldset className="space-y-3" disabled={submissionState === "submitting"}>
+                  <legend className="text-sm font-medium">Payment scenario</legend>
+                  <label className="flex items-center gap-2" htmlFor="payment-approved">
+                    <input
+                      id="payment-approved"
+                      type="radio"
+                      name="paymentScenario"
+                      value="APPROVED"
+                      checked={paymentScenario === "APPROVED"}
+                      onChange={() => setPaymentScenario("APPROVED")}
+                      data-testid="payment-approved-option"
                     />
-                    {errors.expiryDate && (
-                      <p className="text-sm text-destructive mt-1" data-testid="expiry-error">
-                        {errors.expiryDate}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <Label htmlFor="cvv">
-                      CVV <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      id="cvv"
-                      placeholder="123"
-                      value={formData.cvv}
-                      onChange={(e) => handleChange("cvv", e.target.value)}
-                      data-testid="cvv-input"
+                    <span>Approved</span>
+                  </label>
+                  <label className="flex items-center gap-2" htmlFor="payment-rejected">
+                    <input
+                      id="payment-rejected"
+                      type="radio"
+                      name="paymentScenario"
+                      value="REJECTED"
+                      checked={paymentScenario === "REJECTED"}
+                      onChange={() => setPaymentScenario("REJECTED")}
+                      data-testid="payment-rejected-option"
                     />
-                    {errors.cvv && (
-                      <p className="text-sm text-destructive mt-1" data-testid="cvv-error">
-                        {errors.cvv}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                    <span>Rejected</span>
+                  </label>
+                </fieldset>
               </CardContent>
             </Card>
           </div>
@@ -413,7 +619,7 @@ export default function CheckoutPage() {
                       <span>
                         {item.product.name} x {item.quantity}
                       </span>
-                      <span>${(item.product.price * item.quantity).toFixed(2)}</span>
+                      <span>{formatMoney(item.lineTotal)}</span>
                     </div>
                   ))}
                 </div>
@@ -421,15 +627,15 @@ export default function CheckoutPage() {
                 <div className="border-t pt-4 space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Subtotal</span>
-                    <span data-testid="checkout-subtotal">${getTotalPrice().toFixed(2)}</span>
+                    <span data-testid="checkout-subtotal">{formatMoney(totals.subtotalMinor)}</span>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Tax (10%)</span>
-                    <span data-testid="checkout-tax">${(getTotalPrice() * 0.1).toFixed(2)}</span>
+                    <span data-testid="checkout-tax">{formatMoney(totals.taxMinor)}</span>
                   </div>
                   <div className="flex justify-between font-bold text-lg pt-2 border-t">
                     <span>Total</span>
-                    <span data-testid="checkout-total">${total.toFixed(2)}</span>
+                    <span data-testid="checkout-total">{formatMoney(totals.totalMinor)}</span>
                   </div>
                 </div>
 
@@ -437,10 +643,10 @@ export default function CheckoutPage() {
                   type="submit"
                   size="lg"
                   className="w-full"
-                  disabled={isProcessing}
+                  disabled={isLoading || isMutating || !cartAvailable || items.length === 0 || !summary?.totals || !summary.checkoutEligible || !summary.summaryToken || submissionState === "submitting" || submissionState === "completed"}
                   data-testid="place-order-button"
                 >
-                  {isProcessing ? "Processing..." : "Place Order"}
+                  {submissionState === "uncertain" ? "Retry Order Request" : "Place Order"}
                 </Button>
               </CardContent>
             </Card>

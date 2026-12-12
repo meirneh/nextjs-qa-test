@@ -1,6 +1,6 @@
 # ShopHub — Full-Stack QA Playground
 ## Project Roadmap
-Version 1.8 | 2026-11-29 | Phase 04 CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Phase 05 NEXT
+Version 2.0 | 2026-12-12 | Phase 06 technical closure — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Phase 07 NEXT
 
 ### Mission
 Extend the existing ecommerce application into a stable, reproducible, locally controlled full-stack system under test (SUT). Preserve existing functionality and enable manual, UI, REST API, database, integration, E2E, security, accessibility, performance and CI/CD testing. Future automation frameworks are separate projects, not the current development objective.
@@ -15,9 +15,9 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 | 02 | Repository Audit | CLOSED | Read-only inventory, technical gaps and existing test limitations reviewed. |
 | 03 | Architecture Design | CLOSED | Approved functional scope, data model, API contracts, security, environment and validation strategy. |
 | 04 | Database Implementation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Compatible persistence stack, schema, repositories, migrations, Argon2id ADMIN seed, master key, security generation, readiness metadata and controlled database lifecycle validated. |
-| 05 | REST API Implementation | NEXT | Business services, 44 REST operations, validation, error contracts, OpenAPI/Swagger, health and logging; protected capabilities remain fail-closed until Phase 07. |
-| 06 | Frontend Integration | PENDING | Existing ecommerce flows and ten administrative pages progressively integrated with REST and persistent data; protected capabilities remain fail-closed. |
-| 07 | Authentication & Authorization | PENDING | Registration, login, logout, persistent sessions, RBAC, cookies, CSRF, guest credentials and rate limiting validated. |
+| 05 | REST API Implementation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Business services, 44 REST operations, validation, error contracts, OpenAPI/Swagger, health and logging; protected capabilities remain fail-closed until Phase 07. |
+| 06 | Frontend Integration | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Existing ecommerce flows and ten administrative pages progressively integrated with REST and persistent data; protected capabilities remain fail-closed. |
+| 07 | Authentication & Authorization | NEXT | Registration, login, logout, persistent sessions, RBAC, cookies, CSRF, guest credentials and rate limiting validated. |
 | 08 | Validation & Stabilization | PENDING | Local functional and integration checks, regression, persistence, recovery, fault injection, build and external QA contract validated. |
 | 09 | Docker & CI/CD Readiness | PENDING | Containerized SUT and isolated automated startup, initialization, validation and teardown in GitHub Actions. |
 | 10 | Documentation | PENDING | SRS, adapted STD, setup, architecture, API, data lifecycle, local/Docker/CI usage and known limitations documented. |
@@ -242,8 +242,73 @@ CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS. Technical closure approved
 - Repository integration baseline: `master`, `3e03adc`, pushed and clean as confirmed by the user before the roadmap update. Relevant preceding commits: `02ef3d68` (repository layer), `3300eed` (security foundation), `69790d24` (deterministic baseline/readiness), `1b2f081` (maintenance/recovery foundation). Publication of this roadmap is a separate documentation activity.
 - Phase 04 technical exit criterion is satisfied with accepted validation limitations. No functional REST API, Service Layer, frontend integration, authentication or authorization implementation is implied by this closure. Phase 05 may begin after roadmap publication and user approval.
 
+### Phase 05 — REST API Implementation (closed 2026-12-11)
+
+CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS. The approved REST scope is implemented, documented and validated within the phase boundaries. Protected capabilities remain fail-closed until Phase 07; this closure does not imply effective authentication or authorization.
+
+| Part | Name | Status |
+|---|---|---|
+| 1 | REST Foundation | CLOSED |
+| 2 | Catalog & Inventory | CLOSED |
+| 3 | Identity & User Management | CLOSED |
+| 4 | Shopping Cart | CLOSED |
+| 5 | Order Management | CLOSED |
+| 6 | Operational API & Documentation | CLOSED — accepted validation limitations |
+| 7 | Final Integration | CLOSED |
+
+- Business services, 44 REST operations, server-side validation, error contracts, health and logging are implemented. OpenAPI 3.1.2 documents 44 unique operation IDs, eight tags and four cookie security schemes. OpenAPI validation passed 6/6; temporary validation tooling was not retained as a dependency.
+- Health validation passed 7/7 within the approved scope. Negative states were exercised through the real handler and isolated database because of the startup gate; readonly evidence was static. Swagger UI uses local assets, same-origin requests and the X-ShopHub-Request: 1 interceptor, without remote validation or security bypass.
+- Part 6 repository integration: `5101fd6` (`feat: implement operational APIs and Swagger UI documentation`).
+
+#### Part 7 — Final Integration
+
+| Step | Result |
+|---|---|
+| 1 — Scope Review & Integration Plan | CLOSED |
+| 2 — Contract Alignment | CLOSED |
+| 3 — Dependency Security Review | CLOSED |
+| 4 — Production Build Validation | CLOSED |
+| 5 — Final Integration & Phase Closure | CLOSED |
+
+- OBS01: order history GET failure logging aligned with the contractual operation ID `listOrders`. OBS02: no change required; checkout Idempotency-Key Route Handler integration remains unconfirmed because the security boundary fails closed before service invocation. Revisit during Phase 07.
+- Targeted transitive dependency updates: cross-spawn 7.0.6 → 7.1.2 and source-map-js 1.2.1 → 1.3.0. User-confirmed `npm audit --omit=dev` reported zero vulnerabilities. Remaining 16 development vulnerabilities (12 moderate, four high) were explicitly deferred for the controlled local environment. Avoid public exposure of affected development tools and untrusted inputs; reconsider when exposure changes, particularly in Phase 09. Breaking drizzle-kit downgrade through `npm audit fix --force` was rejected. Existing Swagger UI React 19 peer warnings remain non-blocking within validated scope.
+- Turbopack production compilation and TypeScript passed, including 26/26 static pages, both with and without `.env`. The original `.env` was restored. The second build may have reused cache or inherited environment variables; clean isolated build independence is not established.
+- Swagger UI operation expansion failed at runtime under Turbopack with `TypeError: aV.refract is not a function`, consistent with the earlier development failure. Webpack production build passed, including TypeScript and 26/26 static pages; production startup and interactive Swagger UI validation passed. GET /api/v1/products returned HTTP 200 and real product data through Swagger UI with the same-origin request and required header. Webpack is now explicitly selected in both dev and build scripts. Internal root cause remains unconfirmed; no further investigation required for this scope.
+- Health API reported UP during production runtime validation before the Webpack rebuild; HTTP status was not independently captured in that check. Production startup passed with both bundlers. Node MODULE_TYPELESS_PACKAGE_JSON warning remains non-blocking. The permanent build script was statically verified against the already executed Webpack command; redundant runtime validation was not repeated.
+- Phase 09 retains clean isolated build validation using the final Webpack configuration, Linux/Docker compatibility and real CI runner validation. Phase 08 retains broader regression and stabilization. Earlier accepted Phase 04 limitations remain applicable unless explicitly resolved.
+- Final repository integration: `master`, `c4aa46a` (`fix: align order logging, resolve dependency vulnerabilities and stabilize production build`), three files changed, nine insertions and nine deletions. Push to origin/master succeeded; the user confirmed clean and synchronized working tree. No active technical blockers within Phase 05 scope.
+
+### Phase 06 — Frontend Integration (technical closure 2026-12-12)
+
+PASS WITH ACCEPTED VALIDATION LIMITATIONS. Technical scope completed and final integration review approved. Repository publication and formal phase closure remain pending at the time of this update.
+
+| Part | Name | Status |
+|---|---|---|
+| 1 | Frontend Integration Foundation | CLOSED — PASS |
+| 2 | Storefront Catalog Integration | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
+| 3 | Shopping Cart Integration | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
+| 4 | Checkout & Confirmation Integration | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
+| 5 | Admin Dashboard Integration | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS |
+| 6 | Final Integration & Phase Closure | Final review approved; roadmap publication and Git integration pending |
+
+- Part 1: centralized browser REST client, same-origin credentials, request guard, RFC 9457 error handling and abort support. TypeScript validation passed. No new dependencies.
+- Part 2: catalog and product details use persistent REST data instead of static product data. Search, category, availability, price filters, sorting, detail loading, out-of-stock and missing-product behavior passed local validation. Twelve products and three categories confirmed. Multi-page pagination and forced request errors remain unverified.
+- Part 3: backend-authoritative cart and summary, versioned mutations, conflict recovery and availability gating; legacy localStorage cart removed from active flows. Seven approved validation activities passed, including expected fail-closed behavior. Successful guest cart initialization, persistence, mutations, stock and conflict handling remain deferred to Phase 07.
+- Part 4: checkout confirmation token and in-memory idempotency recovery, simulated APPROVED/REJECTED payment scenarios, real order submission and order detail retrieval replace simulated persistence. Seven approved validation activities passed within fail-closed scope. Successful checkout, payment outcomes, order retrieval, replay, error classification and inventory/cart consistency remain unverified. Recovery state is not retained across reloads. Phase 05 Idempotency-Key handler limitation remains open.
+- Part 5: ten administrative pages implemented across Overview, Products, Categories, Inventory, Users and Orders. Overview uses eight paginated metadata requests and canonical totalItems. Administrative forms, filters, pagination, confirmations, stock/version management, user role/deactivation and eligible order transitions are implemented. Server layout prevents mounting protected children until authentication is available; no temporary identity or security bypass. Successful administrative operations remain unverified.
+- Part 5 final validation: 6/6 approved activities passed: TypeScript, Webpack production build, development startup, admin fail-closed access, six-section admin navigation and storefront regression smoke. Build generated 33/33 static pages and listed all ten administrative routes. Admin route returned HTTP 200 with unavailable-access shell and no private content; global cart request returned expected HTTP 503. Creation/detail admin routes were confirmed in build, not independently exercised at runtime. Storefront smoke passed with an observed product-detail loading delay of unconfirmed cause.
+- Part 6 final integration review approved; no additional implementation or repeated validation required. No known blocking issue for technical closure within the approved scope. Git integration is not yet verified; no final commit hash or push result is claimed.
+
+#### Dependencies and accepted limitations
+
+- Phase 07: implement authentication, persistent sessions, RBAC, guest credentials, CSRF and rate limiting; integrate identity, logout, authorization recovery, guest cart persistence and merge. Validate successful cart, checkout, payment, order and administrative flows, including idempotency, concurrency, conflict recovery and authorization boundaries. Complete required customer order history and cancellation capabilities according to the approved architecture.
+- Concrete Phase 07 dependency: GET /products, GET /products/{productId}, GET /categories and GET /categories/{categoryId} currently select public representations. Existing admin service methods and DTOs must be selected using authenticated ADMIN identity, including permitted archived visibility/detail access. Do not invent version or archivedAt fields in the frontend or bypass security. No Phase 05 reopening required.
+- Accepted static-review limitations: product conflict recovery after failed reread, direct product-form authorization error handling, URL filter synchronization/default pagination, price filter conversion, cancellation of pending reads, transient stale detail state, success-message persistence, inventory recovery UX, user draft/error UX and order DTO/date/error presentation. Order mutation recovery blocks repeated requests until a successful manual reload; the modal confirmation may remain visually enabled while the handler blocks it. Reassess relevant behavior during Phase 07 and minor usability during Phase 08, without automatic refactoring.
+- Phase 08: broader regression, lint, pagination and error coverage; investigate product-detail loading delay, global CartProvider request in admin, MODULE_TYPELESS_PACKAGE_JSON and Next.js Image warnings only as warranted by impact. Development compilation overhead is a possible explanation for loading delay, not a confirmed root cause.
+- Phase 09: clean isolated Webpack build independence, Linux/Docker and real CI validation remain pending. Earlier accepted limitations remain applicable unless explicitly resolved.
+
 ### Working agreement
-ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Codex may perform explicitly authorized technical validations; ChatGPT may prepare roadmap updates directly. Request complete diffs for all modified files. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use session names in the format `ShopHub QA Playground XX.XX Topic`; renew ChatGPT and Codex sessions independently only when justified by scope, complexity or accumulated context. Prefer user-executed routine Git operations. Close each phase with an updated roadmap and a self-contained continuity prompt.
+ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Codex may perform explicitly authorized technical validations; ChatGPT may prepare roadmap updates directly. Every Codex prompt authorizing file changes must include an explicit mandatory deliverables section requiring complete diffs of all modified and new files (including untracked files), directly in the final response in diff code blocks, plus deviations and blockers. Summaries, links and completion confirmations are not substitutes; the final prompt instruction must reiterate the complete-diff requirement. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use session names in the format `ShopHub QA Playground XX.XX Topic`; renew ChatGPT and Codex sessions independently only when justified by scope, complexity or accumulated context. Prefer user-executed routine Git operations. Close each phase with an updated roadmap and a self-contained continuity prompt.
 
 ### Next action
-Phase 05 — REST API Implementation is NEXT. After publishing Roadmap v1.8 and approving Phase 04 closure, begin with a scope review against Architecture Baseline v1.1, Repository Layer Approved Design v1.0 and the implemented database foundations, using the next session continuity prompt. Preserve the approved 44 REST operations, business services, validation, error contracts, OpenAPI/Swagger, health and logging scope. Protected capabilities remain fail-closed until Phase 07. No implementation is authorized by this roadmap alone. Architecture Baseline v1.1 and Repository Layer Approved Design v1.0 remain unchanged.
+Complete Phase 06 roadmap publication, repository integration and formal closure. Phase 07 — Authentication & Authorization is NEXT after user approval. Review the approved Architecture Baseline v1.1 and existing security foundation, REST boundary and frontend integration; define the implementation sequence before changes. Preserve fail-closed behavior until the corresponding security capabilities are implemented. Address the four catalog GET handler representation dependencies and validate the deferred protected flows within the approved scope. Do not reopen completed phases without concrete evidence of a relevant defect. No implementation is authorized by this roadmap alone. Architecture Baseline v1.1 and Repository Layer Approved Design v1.0 remain unchanged.
