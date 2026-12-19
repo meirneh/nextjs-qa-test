@@ -21,6 +21,7 @@ import type {
   VerifiedSummaryToken,
 } from "../../security/checkout-tokens.ts";
 import { executeServiceTransaction } from "../../services/service-transaction.ts";
+import { systemSecurityClock } from "../../security/index.ts";
 import { toCart } from "./cart.dto.ts";
 import type { CartItemIssue } from "./cart.dto.ts";
 import type {
@@ -228,7 +229,7 @@ function assertCurrentConditions(
 
 export async function getCartSummary(actor: CartActor): Promise<CartSummary> {
   const security = securityContext();
-  const authorizedAt = Date.now();
+  const authorizedAt = systemSecurityClock.now();
   const evaluated = executeServiceTransaction(
     getDatabase(),
     { behavior: "deferred" },
@@ -253,7 +254,7 @@ export async function getCartSummary(actor: CartActor): Promise<CartSummary> {
       security,
       actor,
       evaluated.snapshot,
-      Date.now(),
+      systemSecurityClock.now(),
     );
     return {
       totals: evaluated.totals,
@@ -274,7 +275,7 @@ export async function confirmCheckout(
 ): Promise<CheckoutConfirmation> {
   const values = validateConfirmCheckout(input);
   const security = securityContext();
-  const verifiedAt = Date.now();
+  const verifiedAt = systemSecurityClock.now();
 
   let verified: VerifiedSummaryToken;
   try {
@@ -312,7 +313,7 @@ export async function confirmCheckout(
       snapshot,
       values.idempotencyKey,
       verified.expiresAt,
-      Date.now(),
+      systemSecurityClock.now(),
     );
     return {
       confirmationToken: signed.token,

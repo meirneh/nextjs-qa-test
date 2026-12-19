@@ -1,12 +1,14 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import {
-  enforceSecurityBoundary,
-  operationSecurity,
-} from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { getDatabase } from "@/server/database/index.ts";
+import { createRepositoryReadContext } from "@/server/database/repository-context.ts";
+import { requireAdministratorActor } from "@/server/http/authorization.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { listUsers } from "@/server/modules/users/user.service.ts";
+import { parseUserQuery } from "@/server/modules/users/user.validation.ts";
 
 export const runtime = "nodejs";
 
@@ -24,8 +26,13 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function GET(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.administrative);
-    throw new Error("The administrative security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const actor = requireAdministratorActor(
+      createRepositoryReadContext(getDatabase()),
+      request,
+    );
+    const query = parseUserQuery(new URL(request.url).searchParams);
+    return jsonResponse(context, listUsers(actor, query));
   } catch (error) {
     return failure(context, error, "listUsers");
   }

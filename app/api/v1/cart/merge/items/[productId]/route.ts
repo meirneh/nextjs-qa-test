@@ -1,9 +1,17 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { parseJsonBody } from "@/server/http/json-body.ts";
+import { resolvePendingMergeAuthorization } from "@/server/http/pending-merge-authorization.ts";
+import {
+  parseMergeExpectedVersion,
+  validateMergeProductId,
+  validateReduceMergeItem,
+} from "@/server/modules/cart/cart-merge.validation.ts";
+import { reducePendingMergeItem, removePendingMergeItem } from "@/server/modules/cart/cart-merge.service.ts";
 
 export const runtime = "nodejs";
 type RouteContext = Readonly<{ params: Promise<{ productId: string }> }>;
@@ -19,21 +27,35 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
   return errorResponse(context, error);
 }
 
-export async function PATCH(request: Request, _route: RouteContext): Promise<Response> {
+export async function PATCH(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.pendingMerge);
-    throw new Error("The pending merge security boundary did not fail closed.");
+    await assertRequestSecurity(request);
+    const authorization = await resolvePendingMergeAuthorization(request);
+    const productId = validateMergeProductId((await route.params).productId);
+    const result = await reducePendingMergeItem(
+      authorization.actor,
+      productId,
+      validateReduceMergeItem(await parseJsonBody(request)),
+    );
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error, "reducePendingMergeItem");
   }
 }
 
-export async function DELETE(request: Request, _route: RouteContext): Promise<Response> {
+export async function DELETE(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.pendingMerge);
-    throw new Error("The pending merge security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const authorization = await resolvePendingMergeAuthorization(request);
+    const productId = validateMergeProductId((await route.params).productId);
+    const result = await removePendingMergeItem(
+      authorization.actor,
+      productId,
+      parseMergeExpectedVersion(new URL(request.url).searchParams),
+    );
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error, "removePendingMergeItem");
   }

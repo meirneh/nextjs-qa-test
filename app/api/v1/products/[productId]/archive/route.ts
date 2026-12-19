@@ -4,7 +4,10 @@ import { readQueryParameters } from "@/server/http/query-parameters.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
 import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { getDatabase } from "@/server/database/index.ts";
+import { createRepositoryReadContext } from "@/server/database/repository-context.ts";
+import { requireAdministratorActor } from "@/server/http/authorization.ts";
 import { logEvent } from "@/server/logging/logger.ts";
 import { archiveProduct } from "@/server/modules/catalog/product.service.ts";
 import { validateExpectedVersion, validateProductId } from "@/server/modules/catalog/product.validation.ts";
@@ -20,11 +23,15 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function POST(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.administrative);
+    await assertRequestSecurity(request);
+    const actor = requireAdministratorActor(
+      createRepositoryReadContext(getDatabase()),
+      request,
+    );
     readQueryParameters(new URL(request.url).searchParams, []);
     const id = validateProductId((await route.params).productId);
     const input = validateExpectedVersion(await parseJsonBody(request));
-    const result = await archiveProduct(id, input);
+    const result = await archiveProduct(actor, id, input);
     logEvent({ level: "info", event: "products.archived", requestId: context.requestId, operationId: "archiveProduct", transactionOutcome: "COMMIT" });
     return jsonResponse(context, result);
   } catch (error) {

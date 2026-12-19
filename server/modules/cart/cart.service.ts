@@ -31,15 +31,16 @@ import {
   validateExpectedCartVersion,
   validateSetCartItemQuantity,
 } from "./cart.validation.ts";
+import { findSession } from "../identity/session.repository.ts";
 
 export type CartActor =
-  | Readonly<{ kind: "ACCOUNT"; userId: string }>
+  | Readonly<{ kind: "ACCOUNT"; userId: string; sessionId: string }>
   | Readonly<{
-      kind: "GUEST";
-      guestTokenHash: string;
-      // Expiration of this cart capability, not the general guest identity.
-      expiresAt: number;
-    }>;
+    kind: "GUEST";
+    guestTokenHash: string;
+    // Expiration of this cart capability, not the general guest identity.
+    expiresAt: number;
+  }>;
 
 const retryPolicy: SafeTransactionRetryPolicy = {
   safeToRepeat: true,
@@ -47,11 +48,16 @@ const retryPolicy: SafeTransactionRetryPolicy = {
   retryAfterSeconds: 1,
 };
 
-function authenticationRequired(): ApplicationError {
+function authenticationRequired(actorKind: CartActor["kind"]): ApplicationError {
   return new ApplicationError({
     status: 401,
     code: "AUTHENTICATION_REQUIRED",
     publicDetail: "Authentication is required.",
+    headers: {
+      "WWW-Authenticate": actorKind === "ACCOUNT"
+        ? 'ShopHubSession realm="ShopHub"'
+        : 'ShopHubGuest realm="ShopHub"',
+    },
   });
 }
 
@@ -143,10 +149,11 @@ function assertCartActor(actor: CartActor): void {
     throw new TypeError("A trusted internal cart actor is required.");
   }
   if (actor.kind === "ACCOUNT") {
-    if (Reflect.ownKeys(actor).length !== 2) {
-      throw new TypeError("An account cart actor requires exactly kind and userId.");
+    if (Reflect.ownKeys(actor).length !== 3) {
+      throw new TypeError("An account cart actor requires exactly kind, userId and sessionId.");
     }
     assertIdentifier(actor.userId);
+    assertIdentifier(actor.sessionId);
     return;
   }
   if (actor.kind === "GUEST") {
@@ -168,18 +175,25 @@ export function authorizeCartActor(
   assertCartActor(actor);
   assertTimestamp(now);
   if (actor.kind === "ACCOUNT") {
+    const session = findSession(context, { id: actor.sessionId });
+    if (
+      session === undefined || session.user.id !== actor.userId ||
+      session.user.deactivatedAt !== null || session.session.revokedAt !== null ||
+      session.session.expiresAt <= now
+    ) throw authenticationRequired(actor.kind);
     const user = findUser(context, { id: actor.userId });
-    if (user === undefined || user.deactivatedAt !== null) throw authenticationRequired();
+    if (user === undefined || user.deactivatedAt !== null) throw authenticationRequired(actor.kind);
     return findCart(context, { userId: actor.userId });
   }
 
-  if (actor.expiresAt <= now) throw authenticationRequired();
+  if (actor.expiresAt <= now) throw authenticationRequired(actor.kind);
   const cart = findCart(context, { guestTokenHash: actor.guestTokenHash });
+  if (cart === undefined) throw authenticationRequired(actor.kind);
   if (cart !== undefined && (
     cart.userId !== null || cart.guestExpiresAt === null ||
     cart.guestExpiresAt <= now || cart.guestExpiresAt !== actor.expiresAt
   )) {
-    throw authenticationRequired();
+    throw authenticationRequired(actor.kind);
   }
   return cart;
 }
@@ -212,14 +226,8 @@ function createCart(
   id: string,
   at: number,
 ): CartRecord {
-  return actor.kind === "ACCOUNT"
-    ? insertCart(context, { id, userId: actor.userId, at })
-    : insertCart(context, {
-        id,
-        guestTokenHash: actor.guestTokenHash,
-        guestExpiresAt: actor.expiresAt,
-        at,
-      });
+  if (actor.kind !== "ACCOUNT") throw authenticationRequired(actor.kind);
+  return insertCart(context, { id, userId: actor.userId, at });
 }
 
 function requireApplied(
@@ -321,9 +329,9 @@ export async function setCartItemQuantity(
       const content = values.quantity === 0
         ? { kind: "EDIT", edits: [{ kind: "REMOVE", productId: id }] } as const
         : {
-            kind: "EDIT",
-            edits: [{ kind: "SET", productId: id, quantity: values.quantity }],
-          } as const;
+          kind: "EDIT",
+          edits: [{ kind: "SET", productId: id, quantity: values.quantity }],
+        } as const;
       const updated = requireApplied(applyCartItems(context, {
         id: cart.id,
         expectedVersion: values.expectedVersion,

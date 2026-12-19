@@ -7,7 +7,14 @@ import { getDatabase } from "../../database/index.ts";
 import { createRepositoryReadContext } from "../../database/repository-context.ts";
 import type { ReadContext } from "../../database/repository-context.ts";
 import { ApplicationError } from "../../http/application-error.ts";
-import { constantTimeEqual, deriveStableKey, generateSecurityIdentifier, hmacSha256 } from "../../security/index.ts";
+import {
+  constantTimeEqual,
+  deriveStableKey,
+  generateSecurityIdentifier,
+  getSecurityTtlMilliseconds,
+  hmacSha256,
+  systemSecurityClock,
+} from "../../security/index.ts";
 import { CheckoutTokenExpiredError, CheckoutTokenInfrastructureError, CheckoutTokenInvalidError, createCartContentDigest, createPriceDigest, loadCheckoutTokenContext, verifyCheckoutConfirmationToken } from "../../security/checkout-tokens.ts";
 import { classifyPersistenceError } from "../../services/persistence-errors.ts";
 import { executeRetryableServiceTransaction } from "../../services/service-transaction.ts";
@@ -102,7 +109,7 @@ function replay(context: ReadContext, record: CheckoutRecord, actor: CheckoutAct
 
 function newActor(context: ReadContext, actor: CheckoutActorContext, now: number): Readonly<{ cartActor: CartActor; subject: string; userId: string | null }> {
   checkSession(context, actor, now);
-  if (actor.session.kind === "VALID") return { cartActor: { kind: "ACCOUNT", userId: actor.session.userId }, subject: `v1:account:${actor.session.userId}`, userId: actor.session.userId };
+  if (actor.session.kind === "VALID") return { cartActor: { kind: "ACCOUNT", userId: actor.session.userId, sessionId: actor.session.sessionId }, subject: `v1:account:${actor.session.userId}`, userId: actor.session.userId };
   if (actor.guest.kind !== "VALID" || actor.guest.expiresAt <= now || actor.guest.cartActor === undefined) throw unauthenticated();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(actor.guest.guestId)) throw unauthenticated();
   return { cartActor: actor.guest.cartActor, subject: `v1:guest:${actor.guest.guestId}`, userId: null };
@@ -119,16 +126,16 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
   const database = getDatabase();
   const read = () => createRepositoryReadContext(database);
   const existing = findCheckoutByKey(read(), key);
-  if (existing !== undefined) return { result: replay(read(), existing, actor, hashes, hash, Date.now()), replayed: true };
-  const selected = newActor(read(), actor, Date.now());
+  if (existing !== undefined) return { result: replay(read(), existing, actor, hashes, hash, systemSecurityClock.now()), replayed: true };
+  const selected = newActor(read(), actor, systemSecurityClock.now());
   let security: ReturnType<typeof loadCheckoutTokenContext>;
   let verified: Awaited<ReturnType<typeof verifyCheckoutConfirmationToken>>;
   try {
     security = loadCheckoutTokenContext();
-    verified = await verifyCheckoutConfirmationToken(security, selected.cartActor, values.confirmationToken, Date.now());
+    verified = await verifyCheckoutConfirmationToken(security, selected.cartActor, values.confirmationToken, systemSecurityClock.now());
   } catch (error) {
     const raced = findCheckoutByKey(read(), key);
-    if (raced !== undefined) return { result: replay(read(), raced, actor, hashes, hash, Date.now()), replayed: true };
+    if (raced !== undefined) return { result: replay(read(), raced, actor, hashes, hash, systemSecurityClock.now()), replayed: true };
     if (error instanceof CheckoutTokenExpiredError) throw conflict("CONFIRMATION_EXPIRED", "The checkout confirmation has expired.");
     if (error instanceof CheckoutTokenInvalidError) throw conflict("CONFIRMATION_STALE", "The checkout confirmation is invalid or stale.");
     if (error instanceof CheckoutTokenInfrastructureError) throw failure(503, "SERVICE_UNAVAILABLE", "Checkout security is temporarily unavailable.");
@@ -142,7 +149,7 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
   try {
     return await executeRetryableServiceTransaction(database, { behavior: "immediate" }, retryPolicy, (context) => {
       insertingOrder = false;
-      const now = Date.now();
+      const now = systemSecurityClock.now();
       const previous = findCheckoutByKey(context, key);
       if (previous !== undefined) return { result: replay(context, previous, actor, hashes, hash, now), replayed: true };
       const currentActor = newActor(context, actor, now);
@@ -166,7 +173,9 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
         if (line.product.stockQuantity + (returnables.get(line.product.id) ?? 0) > 10000) throw new Error("Inventory capacity is inconsistent.");
       }
       const approved = values.payment.scenario === "APPROVED";
-      const guestAccessExpiresAt = currentActor.userId === null ? now + (security.securityProfile === "standard" ? 7 * 24 * 60 * 60 * 1000 : 10 * 60 * 1000) : null;
+      const guestAccessExpiresAt = currentActor.userId === null
+        ? now + getSecurityTtlMilliseconds(security.securityProfile, "guest-order-read")
+        : null;
       insertingOrder = true;
       insertOrder(context, { id, orderNumber, userId: currentActor.userId, guestAccessExpiresAt, status: approved ? "CONFIRMED" : "PAYMENT_FAILED", checkoutKey: key, checkoutSubjectHash: subject, checkoutRequestHash: hash, checkoutCartIdSnapshot: cart.id, checkoutCartVersion: cart.version,
         customerFirstName: values.customer.firstName, customerLastName: values.customer.lastName, customerEmail: values.customer.email, customerPhone: values.customer.phone,
@@ -193,7 +202,7 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
     const classification = classifyPersistenceError(error);
     if (insertingOrder && classification.kind === "SQLITE_CONSTRAINT" && classification.code === "SQLITE_CONSTRAINT_UNIQUE") {
       const raced = findCheckoutByKey(read(), key);
-      if (raced !== undefined) return { result: replay(read(), raced, actor, hashes, hash, Date.now()), replayed: true };
+      if (raced !== undefined) return { result: replay(read(), raced, actor, hashes, hash, systemSecurityClock.now()), replayed: true };
     }
     throw error;
   }

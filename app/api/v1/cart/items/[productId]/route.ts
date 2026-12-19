@@ -1,9 +1,17 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
+import { parseJsonBody } from "@/server/http/json-body.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { resolveCartActor } from "@/server/modules/cart/cart-actor.service.ts";
+import { removeCartItem, setCartItemQuantity } from "@/server/modules/cart/cart.service.ts";
+import {
+  parseExpectedCartVersion,
+  validateSetCartItemQuantity,
+  validateCartProductId,
+} from "@/server/modules/cart/cart.validation.ts";
 
 export const runtime = "nodejs";
 type RouteContext = Readonly<{ params: Promise<{ productId: string }> }>;
@@ -19,21 +27,29 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
   return errorResponse(context, error);
 }
 
-export async function PATCH(request: Request, _route: RouteContext): Promise<Response> {
+export async function PATCH(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.cartActor);
-    throw new Error("The cart actor security boundary did not fail closed.");
+    await assertRequestSecurity(request);
+    const actor = (await resolveCartActor(request)).actor;
+    const productId = validateCartProductId((await route.params).productId);
+    const input = validateSetCartItemQuantity(await parseJsonBody(request));
+    const result = await setCartItemQuantity(actor, productId, input);
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error, "setCartItemQuantity");
   }
 }
 
-export async function DELETE(request: Request, _route: RouteContext): Promise<Response> {
+export async function DELETE(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.cartActor);
-    throw new Error("The cart actor security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const actor = (await resolveCartActor(request)).actor;
+    const productId = validateCartProductId((await route.params).productId);
+    const input = parseExpectedCartVersion(new URL(request.url).searchParams);
+    const result = await removeCartItem(actor, productId, input);
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error, "removeCartItem");
   }

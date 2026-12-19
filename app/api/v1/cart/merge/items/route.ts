@@ -2,8 +2,12 @@ import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
 import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { clearPendingMergeItems } from "@/server/modules/cart/cart-merge.service.ts";
+import { parseMergeExpectedVersion } from "@/server/modules/cart/cart-merge.validation.ts";
+import { resolvePendingMergeAuthorization } from "@/server/http/pending-merge-authorization.ts";
+import { jsonResponse } from "@/server/http/responses.ts";
 
 export const runtime = "nodejs";
 
@@ -21,8 +25,13 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function DELETE(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.pendingMerge);
-    throw new Error("The pending merge security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const authorization = await resolvePendingMergeAuthorization(request);
+    const result = await clearPendingMergeItems(
+      authorization.actor,
+      parseMergeExpectedVersion(new URL(request.url).searchParams),
+    );
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error, "clearPendingMergeItems");
   }

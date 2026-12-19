@@ -1,13 +1,15 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { parseJsonBody } from "@/server/http/json-body.ts";
 import { readQueryParameters } from "@/server/http/query-parameters.ts";
-import { assertNoRequestBody } from "@/server/http/request-body.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
 import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { getDatabase } from "@/server/database/index.ts";
+import { createRepositoryReadContext } from "@/server/database/repository-context.ts";
+import { requireAdministratorActor, resolveOptionalAuthorizationActor } from "@/server/http/authorization.ts";
 import { logEvent } from "@/server/logging/logger.ts";
-import { createProduct, listProducts } from "@/server/modules/catalog/product.service.ts";
+import { createProduct, listProducts, listProductsAdmin } from "@/server/modules/catalog/product.service.ts";
 import { parseProductQuery, validateCreateProduct } from "@/server/modules/catalog/product.validation.ts";
 
 export const runtime = "nodejs";
@@ -20,10 +22,15 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function GET(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    await assertNoRequestBody(request);
+    await assertRequestSecurity(request, { body: "forbidden" });
     const query = parseProductQuery(new URL(request.url).searchParams);
-    enforceSecurityBoundary(query.visibility === "ACTIVE" ? operationSecurity.public : operationSecurity.administrative);
-    const result = listProducts(query);
+    const repositoryContext = createRepositoryReadContext(getDatabase());
+    const actor = query.visibility === "ACTIVE"
+      ? resolveOptionalAuthorizationActor(repositoryContext, request)
+      : requireAdministratorActor(repositoryContext, request);
+    const result = actor?.role === "ADMIN"
+      ? listProductsAdmin(query)
+      : listProducts(query);
     logEvent({ level: "info", event: "products.listed", requestId: context.requestId, operationId: "listProducts" });
     return jsonResponse(context, result);
   } catch (error) {
@@ -34,10 +41,14 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.administrative);
+    await assertRequestSecurity(request);
+    const actor = requireAdministratorActor(
+      createRepositoryReadContext(getDatabase()),
+      request,
+    );
     readQueryParameters(new URL(request.url).searchParams, []);
     const input = validateCreateProduct(await parseJsonBody(request));
-    const result = await createProduct(input);
+    const result = await createProduct(actor, input);
     logEvent({ level: "info", event: "products.created", requestId: context.requestId, operationId: "createProduct", transactionOutcome: "COMMIT" });
     return jsonResponse(context, result, { status: 201, location: `/api/v1/products/${encodeURIComponent(result.id)}` });
   } catch (error) {

@@ -1,9 +1,11 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
-import { assertNoRequestBody } from "@/server/http/request-body.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
 import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { getDatabase } from "@/server/database/index.ts";
+import { createRepositoryReadContext } from "@/server/database/repository-context.ts";
+import { requireAdministratorActor } from "@/server/http/authorization.ts";
 import { logEvent } from "@/server/logging/logger.ts";
 import { listInventory } from "@/server/modules/inventory/inventory.service.ts";
 import { parseInventoryQuery } from "@/server/modules/inventory/inventory.validation.ts";
@@ -24,8 +26,11 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function GET(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.administrative);
-    await assertNoRequestBody(request);
+    await assertRequestSecurity(request, { body: "forbidden" });
+    requireAdministratorActor(
+      createRepositoryReadContext(getDatabase()),
+      request,
+    );
     const query = parseInventoryQuery(new URL(request.url).searchParams);
     const result = listInventory(query);
     logEvent({

@@ -1,8 +1,8 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
-import { assertNoRequestBody } from "@/server/http/request-body.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
 import { errorResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
 import { logEvent } from "@/server/logging/logger.ts";
 import {
   checkDatabaseReadiness,
@@ -42,7 +42,7 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function GET(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    await assertNoRequestBody(request);
+    await assertRequestSecurity(request, { csrf: false, body: "forbidden" });
   } catch (error) {
     return failure(context, error, "getHealth");
   }

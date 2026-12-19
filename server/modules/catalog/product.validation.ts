@@ -30,7 +30,7 @@ function productText(value: unknown, field: "name" | "description", maximum: num
   return text;
 }
 
-function imageUrl(value: unknown): string {
+export function validateProductImageUrl(value: unknown): string {
   const target = { location: "body", path: "/imageUrl" } as const;
   const text = requireString(value, target);
   if (Array.from(text).length > 2048 || /[\s\u0000-\u001f\u007f\\]/u.test(text)) {
@@ -65,7 +65,7 @@ function catalogFields(body: Record<string, unknown>, creating: boolean): Partia
   if (creating || hasField(body, "categoryId")) {
     values.categoryId = requireOpaqueIdentifier(requireField(body, "categoryId"), { location: "body", path: "/categoryId" });
   }
-  if (creating || hasField(body, "imageUrl")) values.imageUrl = imageUrl(requireField(body, "imageUrl"));
+  if (creating || hasField(body, "imageUrl")) values.imageUrl = validateProductImageUrl(requireField(body, "imageUrl"));
   if (creating || hasField(body, "priceMinor")) {
     values.priceMinor = requireSafeInteger(requireField(body, "priceMinor"), { location: "body", path: "/priceMinor" }, 1);
   }

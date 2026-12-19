@@ -8,9 +8,11 @@ import type { ReadContext } from "../../database/repository-context.ts";
 import { ApplicationError } from "../../http/application-error.ts";
 import { pageResponse, paginationWindow } from "../../http/pagination.ts";
 import type { Page } from "../../http/pagination.ts";
-import { enforceSecurityBoundary, operationSecurity } from "../../http/security-boundary.ts";
+import { enforceAuthorizationBoundary, operationSecurity } from "../../http/security-boundary.ts";
 import { executeRetryableServiceTransaction } from "../../services/service-transaction.ts";
 import type { SafeTransactionRetryPolicy } from "../../services/service-transaction.ts";
+import { requireAdministratorSession } from "../identity/session.service.ts";
+import type { SessionActorContext } from "../identity/session.service.ts";
 import { toCategoryAdmin, toCategoryPublic } from "./category.dto.ts";
 import type { CategoryAdmin, CategoryPublic, CreateCategory, UpdateCategory } from "./category.dto.ts";
 import {
@@ -50,7 +52,7 @@ function readCategoryPage(query: CategoryListQuery): Page<CategoryRecord> {
 }
 
 export function listCategories(query: CategoryListQuery): Page<CategoryPublic> {
-  enforceSecurityBoundary(query.visibility === "ACTIVE" ? operationSecurity.public : operationSecurity.administrative);
+  enforceAuthorizationBoundary(query.visibility === "ACTIVE" ? operationSecurity.public : operationSecurity.administrative);
   const page = readCategoryPage(query);
   return { ...page, items: page.items.map(toCategoryPublic) };
 }
@@ -75,20 +77,29 @@ export function getCategoryAdmin(categoryId: string): CategoryAdmin {
   return toCategoryAdmin(requireCategory(createRepositoryReadContext(getDatabase()), id));
 }
 
-export async function createCategory(input: CreateCategory): Promise<CategoryAdmin> {
+export async function createCategory(
+  actor: SessionActorContext,
+  input: CreateCategory,
+): Promise<CategoryAdmin> {
   const values = validateCategoryInput(input);
   const id = randomUUID();
   const record = await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     assertUniqueName(context, values.nameKey);
     return insertCategory(context, { id, ...values, at: Date.now() });
   });
   return toCategoryAdmin(record);
 }
 
-export async function updateCategory(categoryId: string, input: UpdateCategory): Promise<CategoryAdmin> {
+export async function updateCategory(
+  actor: SessionActorContext,
+  categoryId: string,
+  input: UpdateCategory,
+): Promise<CategoryAdmin> {
   const id = validateCategoryId(categoryId);
   const values = validateCategoryInput(input, true);
   const record = await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     const current = requireCategory(context, id);
     assertUniqueName(context, values.nameKey, id);
     const result = renameCategory(context, { id, ...values, at: Math.max(Date.now(), current.updatedAt) });
@@ -98,9 +109,13 @@ export async function updateCategory(categoryId: string, input: UpdateCategory):
   return toCategoryAdmin(record);
 }
 
-export async function archiveCategory(categoryId: string): Promise<CategoryAdmin> {
+export async function archiveCategory(
+  actor: SessionActorContext,
+  categoryId: string,
+): Promise<CategoryAdmin> {
   const id = validateCategoryId(categoryId);
   const record = await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     const current = requireCategory(context, id);
     if (getCategoryDependencies(context, id).hasActiveProducts) {
       throw new ApplicationError({ status: 409, code: "CATEGORY_HAS_ACTIVE_PRODUCTS", publicDetail: "Category has active products." });
@@ -112,9 +127,13 @@ export async function archiveCategory(categoryId: string): Promise<CategoryAdmin
   return toCategoryAdmin(record);
 }
 
-export async function deleteCategory(categoryId: string): Promise<void> {
+export async function deleteCategory(
+  actor: SessionActorContext,
+  categoryId: string,
+): Promise<void> {
   const id = validateCategoryId(categoryId);
   await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     requireCategory(context, id);
     if (getCategoryDependencies(context, id).hasProducts) {
       throw new ApplicationError({ status: 409, code: "ENTITY_IN_USE", publicDetail: "Category has associated products." });

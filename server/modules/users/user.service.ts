@@ -12,12 +12,16 @@ import {
   executeServiceTransaction,
 } from "../../services/service-transaction.ts";
 import type { SafeTransactionRetryPolicy } from "../../services/service-transaction.ts";
-import { revokeUserSessions } from "../identity/session.repository.ts";
+import {
+  revokeUserSessions,
+} from "../identity/session.repository.ts";
+import {
+  revalidateSessionActor,
+  SessionInfrastructureError,
+} from "../identity/session.service.ts";
+import type { SessionActorContext } from "../identity/session.service.ts";
 import { toUserAdmin, toUserSelf } from "./user.dto.ts";
 import type {
-  SetUserRole,
-  UpdateProfile,
-  UpdateUser,
   UserAdmin,
   UserListQuery,
   UserSelf,
@@ -42,6 +46,8 @@ import {
 const retryPolicy: SafeTransactionRetryPolicy = {
   safeToRepeat: true, delaysMilliseconds: [25, 75], retryAfterSeconds: 1,
 };
+
+export type UserActorContext = SessionActorContext;
 
 function authenticationRequired(): ApplicationError {
   return new ApplicationError({
@@ -83,6 +89,14 @@ function lastActiveAdministratorRequired(): ApplicationError {
   });
 }
 
+function sessionInfrastructureUnavailable(): ApplicationError {
+  return new ApplicationError({
+    status: 503,
+    code: "SERVICE_UNAVAILABLE",
+    publicDetail: "Session security infrastructure is unavailable.",
+  });
+}
+
 function requireActiveUser(context: ReadContext, userId: string): UserRecord {
   const user = findUser(context, { id: userId });
   if (user === undefined || user.deactivatedAt !== null) {
@@ -91,11 +105,40 @@ function requireActiveUser(context: ReadContext, userId: string): UserRecord {
   return user;
 }
 
-function requireAdministrator(context: ReadContext, actorUserId: string): UserRecord {
-  const actor = findUser(context, { id: actorUserId });
+function requireCurrentActor(
+  context: ReadContext,
+  actorContext: UserActorContext,
+): UserRecord {
+  let resolution: ReturnType<typeof revalidateSessionActor>;
+  try {
+    resolution = revalidateSessionActor(context, actorContext);
+  } catch (error) {
+    if (error instanceof SessionInfrastructureError) {
+      throw sessionInfrastructureUnavailable();
+    }
+    throw error;
+  }
+
+  if (
+    resolution.status !== "VALID" ||
+    resolution.session.id !== actorContext.sessionId ||
+    resolution.user.id !== actorContext.userId
+  ) {
+    throw authenticationRequired();
+  }
+
+  const actor = findUser(context, { id: actorContext.userId });
   if (actor === undefined || actor.deactivatedAt !== null) {
     throw authenticationRequired();
   }
+  return actor;
+}
+
+function requireAdministrator(
+  context: ReadContext,
+  actorContext: UserActorContext,
+): UserRecord {
+  const actor = requireCurrentActor(context, actorContext);
   if (actor.role !== "ADMIN") {
     throw forbidden();
   }
@@ -114,8 +157,8 @@ export function getCurrentUser(userId: string): UserSelf {
 }
 
 export async function updateCurrentUser(
-  userId: string,
-  input: UpdateProfile,
+  actorContext: UserActorContext,
+  input: unknown,
 ): Promise<UserSelf> {
   const values = parseUpdateProfile(input);
   const requestedEmail = values.email;
@@ -126,7 +169,7 @@ export async function updateCurrentUser(
       { behavior: "immediate" },
       retryPolicy,
       (context) => {
-        const current = requireActiveUser(context, userId);
+        const current = requireCurrentActor(context, actorContext);
         if (requestedEmail !== undefined) {
           const owner = findUser(context, { emailNormalized: requestedEmail });
           if (owner !== undefined && owner.id !== current.id) {
@@ -167,7 +210,7 @@ export async function updateCurrentUser(
       try {
         const context = createRepositoryReadContext(getDatabase());
         const owner = findUser(context, { emailNormalized: requestedEmail });
-        belongsToAnotherUser = owner !== undefined && owner.id !== userId;
+        belongsToAnotherUser = owner !== undefined && owner.id !== actorContext.userId;
       } catch {
         throw error;
       }
@@ -178,7 +221,7 @@ export async function updateCurrentUser(
 }
 
 export function listUsers(
-  actorUserId: string,
+  actorContext: UserActorContext,
   query: UserListQuery,
 ): Page<UserAdmin> {
   const window = paginationWindow(query);
@@ -186,7 +229,7 @@ export function listUsers(
     getDatabase(),
     { behavior: "deferred" },
     (context) => {
-      requireAdministrator(context, actorUserId);
+      requireAdministrator(context, actorContext);
       const filters = {
         search: query.search,
         role: query.role,
@@ -203,22 +246,22 @@ export function listUsers(
   );
 }
 
-export function getUser(actorUserId: string, userId: string): UserAdmin {
+export function getUser(actorContext: UserActorContext, userId: string): UserAdmin {
   const targetUserId = validateUserId(userId);
   return executeServiceTransaction(
     getDatabase(),
     { behavior: "deferred" },
     (context) => {
-      requireAdministrator(context, actorUserId);
+      requireAdministrator(context, actorContext);
       return toUserAdmin(requireUser(context, targetUserId));
     },
   );
 }
 
 export async function updateUser(
-  actorUserId: string,
+  actorContext: UserActorContext,
   userId: string,
-  input: UpdateUser,
+  input: unknown,
 ): Promise<UserAdmin> {
   const targetUserId = validateUserId(userId);
   const values = parseUpdateUser(input);
@@ -230,7 +273,7 @@ export async function updateUser(
       { behavior: "immediate" },
       retryPolicy,
       (context) => {
-        requireAdministrator(context, actorUserId);
+        requireAdministrator(context, actorContext);
         const current = requireUser(context, targetUserId);
         if (requestedEmail !== undefined) {
           const owner = findUser(context, { emailNormalized: requestedEmail });
@@ -283,9 +326,9 @@ export async function updateUser(
 }
 
 export async function setUserRole(
-  actorUserId: string,
+  actorContext: UserActorContext,
   userId: string,
-  input: SetUserRole,
+  input: unknown,
 ): Promise<UserAdmin> {
   const targetUserId = validateUserId(userId);
   const values = parseSetUserRole(input);
@@ -294,7 +337,7 @@ export async function setUserRole(
     { behavior: "immediate" },
     retryPolicy,
     (context) => {
-      requireAdministrator(context, actorUserId);
+      requireAdministrator(context, actorContext);
       const current = requireUser(context, targetUserId);
       if (
         current.role === "ADMIN" &&
@@ -321,7 +364,7 @@ export async function setUserRole(
 }
 
 export async function deactivateUser(
-  actorUserId: string,
+  actorContext: UserActorContext,
   userId: string,
 ): Promise<UserAdmin> {
   const targetUserId = validateUserId(userId);
@@ -330,7 +373,7 @@ export async function deactivateUser(
     { behavior: "immediate" },
     retryPolicy,
     (context) => {
-      requireAdministrator(context, actorUserId);
+      requireAdministrator(context, actorContext);
       const current = requireUser(context, targetUserId);
       if (
         current.role === "ADMIN" &&

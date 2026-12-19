@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
       },
     ],
     maximumRedirects: 0,
+    dangerouslyAllowLocalIP: false,
+    dangerouslyAllowSVG: false,
   },
 };
 

@@ -1,9 +1,13 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { parseJsonBody, JSON_BODY_LIMITS } from "@/server/http/json-body.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { resolveCartActor } from "@/server/modules/cart/cart-actor.service.ts";
+import { confirmCheckout } from "@/server/modules/cart/cart-summary.service.ts";
+import { validateConfirmCheckout } from "@/server/modules/cart/cart-summary.validation.ts";
 
 export const runtime = "nodejs";
 
@@ -21,8 +25,13 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function POST(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.cartActor);
-    throw new Error("The cart actor security boundary did not fail closed.");
+    await assertRequestSecurity(request);
+    const actor = (await resolveCartActor(request)).actor;
+    const result = await confirmCheckout(
+      actor,
+      validateConfirmCheckout(await parseJsonBody(request, JSON_BODY_LIMITS.general)),
+    );
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error, "confirmCheckout");
   }

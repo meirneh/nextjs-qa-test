@@ -8,6 +8,8 @@ import { pageResponse, paginationWindow } from "../../http/pagination.ts";
 import type { Page } from "../../http/pagination.ts";
 import { executeRetryableServiceTransaction } from "../../services/service-transaction.ts";
 import type { SafeTransactionRetryPolicy } from "../../services/service-transaction.ts";
+import { requireAdministratorSession } from "../identity/session.service.ts";
+import type { SessionActorContext } from "../identity/session.service.ts";
 import {
   countInventory,
   findProductById,
@@ -80,6 +82,7 @@ export function getInventory(productId: string): InventoryItem {
 }
 
 export async function setInventory(
+  actor: SessionActorContext,
   productId: string,
   input: SetInventory,
 ): Promise<InventoryItem> {
@@ -90,6 +93,7 @@ export async function setInventory(
     { behavior: "immediate" },
     retryPolicy,
     (context) => {
+      requireAdministratorSession(context, actor);
       const current = requireProduct(context, id);
       requireVersion(current, values.expectedVersion);
       const returnable = returnableQuantity(context, id);

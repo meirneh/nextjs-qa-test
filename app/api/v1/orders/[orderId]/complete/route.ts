@@ -1,22 +1,29 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { getDatabase } from "@/server/database/index.ts";
+import { createRepositoryReadContext } from "@/server/database/repository-context.ts";
+import { requireAuthenticatedActor } from "@/server/http/authorization.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { completeOrder } from "@/server/modules/orders/order.service.ts";
 
 export const runtime = "nodejs";
+type RouteContext = Readonly<{ params: Promise<{ orderId: string }> }>;
 
 function failure(context: RequestContext, error: unknown): Response {
   logEvent({ level: error instanceof ApplicationError ? "warn" : "error", event: "order.requestFailed", requestId: context.requestId, operationId: "completeOrder", code: error instanceof ApplicationError ? error.options.code : "INTERNAL_ERROR" });
   return errorResponse(context, error);
 }
 
-export async function POST(request: Request): Promise<Response> {
+export async function POST(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.administrative);
-    throw new Error("The order completion security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const actor = requireAuthenticatedActor(createRepositoryReadContext(getDatabase()), request);
+    const result = await completeOrder({ session: { kind: "VALID", sessionId: actor.sessionId, userId: actor.userId, role: actor.role }, guest: { kind: "ABSENT" } }, (await route.params).orderId);
+    return jsonResponse(context, result);
   } catch (error) {
     return failure(context, error);
   }

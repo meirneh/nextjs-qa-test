@@ -1,12 +1,14 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import {
-  enforceSecurityBoundary,
-  operationSecurity,
-} from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { getDatabase } from "@/server/database/index.ts";
+import { createRepositoryReadContext } from "@/server/database/repository-context.ts";
+import { readQueryParameters } from "@/server/http/query-parameters.ts";
+import { requireAdministratorActor } from "@/server/http/authorization.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { deactivateUser } from "@/server/modules/users/user.service.ts";
 
 export const runtime = "nodejs";
 type RouteContext = Readonly<{ params: Promise<{ userId: string }> }>;
@@ -22,11 +24,16 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
   return errorResponse(context, error);
 }
 
-export async function POST(request: Request, _route: RouteContext): Promise<Response> {
+export async function POST(request: Request, route: RouteContext): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.administrative);
-    throw new Error("The administrative security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    readQueryParameters(new URL(request.url).searchParams, []);
+    const actor = requireAdministratorActor(
+      createRepositoryReadContext(getDatabase()),
+      request,
+    );
+    return jsonResponse(context, await deactivateUser(actor, (await route.params).userId));
   } catch (error) {
     return failure(context, error, "deactivateUser");
   }

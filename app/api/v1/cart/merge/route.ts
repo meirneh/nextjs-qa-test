@@ -1,8 +1,14 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
+import { deleteSecurityCookie } from "@/server/security/index.ts";
+import { getRuntimeConfig } from "@/server/config/index.ts";
+import { getPendingCartMerge, retryCartMerge } from "@/server/modules/cart/cart-merge.service.ts";
+import { parseJsonBody, JSON_BODY_LIMITS } from "@/server/http/json-body.ts";
+import { resolvePendingMergeAuthorization } from "@/server/http/pending-merge-authorization.ts";
+import { validateRetryMerge } from "@/server/modules/cart/cart-merge.validation.ts";
 import { logEvent } from "@/server/logging/logger.ts";
 
 export const runtime = "nodejs";
@@ -21,8 +27,13 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function GET(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.pendingMerge);
-    throw new Error("The pending merge security boundary did not fail closed.");
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const authorization = await resolvePendingMergeAuthorization(request);
+    const result = getPendingCartMerge(authorization.actor);
+    const headers = result.status === "NONE" && authorization.cookiePresent
+      ? { "Set-Cookie": deleteSecurityCookie(getRuntimeConfig().general, "merge") }
+      : undefined;
+    return jsonResponse(context, result, headers === undefined ? {} : { headers });
   } catch (error) {
     return failure(context, error, "getPendingCartMerge");
   }
@@ -31,8 +42,16 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.pendingMerge);
-    throw new Error("The pending merge security boundary did not fail closed.");
+    await assertRequestSecurity(request);
+    const authorization = await resolvePendingMergeAuthorization(request);
+    const result = await retryCartMerge(
+      authorization.actor,
+      validateRetryMerge(await parseJsonBody(request, JSON_BODY_LIMITS.general)),
+    );
+    const headers = result.status === "MERGED" || result.status === "NO_PENDING_SOURCE"
+      ? { "Set-Cookie": deleteSecurityCookie(getRuntimeConfig().general, "merge") }
+      : undefined;
+    return jsonResponse(context, result, headers === undefined ? {} : { headers });
   } catch (error) {
     return failure(context, error, "retryCartMerge");
   }

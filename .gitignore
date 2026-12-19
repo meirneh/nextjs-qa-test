@@ -53,3 +53,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# ShopHub temporary validation credentials
+/*-cookies.txt

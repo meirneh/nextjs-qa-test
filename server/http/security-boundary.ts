@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ApplicationError } from "./application-error.ts";
+import { assertRequestSecurity } from "./request-security.ts";
 
 const publicOperation = Symbol("public-operation");
 const authenticatedOperation = Symbol("authenticated-operation");
@@ -23,9 +24,7 @@ export const operationSecurity = Object.freeze({
 export type OperationSecurity =
   (typeof operationSecurity)[keyof typeof operationSecurity];
 
-export function enforceSecurityBoundary(requirement: OperationSecurity): void {
-  if (requirement === publicOperation) return;
-
+function assertOperationSecurity(requirement: OperationSecurity): void {
   if (
     requirement !== authenticatedOperation &&
     requirement !== administrativeOperation &&
@@ -42,4 +41,19 @@ export function enforceSecurityBoundary(requirement: OperationSecurity): void {
     code: "SERVICE_UNAVAILABLE",
     publicDetail: "This operation is unavailable until its security requirements are implemented.",
   });
+}
+
+export async function enforceSecurityBoundary(
+  requirement: OperationSecurity,
+  request: Request,
+  options: Readonly<{ body?: "forbidden" | "optional" | "required" }> = {},
+): Promise<void> {
+  await assertRequestSecurity(request, options);
+  if (requirement === publicOperation) return;
+  assertOperationSecurity(requirement);
+}
+
+export function enforceAuthorizationBoundary(requirement: OperationSecurity): void {
+  if (requirement === publicOperation) return;
+  assertOperationSecurity(requirement);
 }

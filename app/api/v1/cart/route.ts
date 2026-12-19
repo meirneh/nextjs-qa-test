@@ -1,9 +1,11 @@
 import { ApplicationError } from "@/server/http/application-error.ts";
 import { getRequestContext } from "@/server/http/request-context.ts";
 import type { RequestContext } from "@/server/http/request-context.ts";
-import { errorResponse } from "@/server/http/responses.ts";
-import { enforceSecurityBoundary, operationSecurity } from "@/server/http/security-boundary.ts";
+import { errorResponse, jsonResponse } from "@/server/http/responses.ts";
+import { assertRequestSecurity } from "@/server/http/request-security.ts";
 import { logEvent } from "@/server/logging/logger.ts";
+import { getCart } from "@/server/modules/cart/cart.service.ts";
+import { resolveCartActor, secureBootstrapCart } from "@/server/modules/cart/cart-actor.service.ts";
 
 export const runtime = "nodejs";
 
@@ -21,8 +23,16 @@ function failure(context: RequestContext, error: unknown, operationId: string): 
 export async function GET(request: Request): Promise<Response> {
   const context = getRequestContext(request);
   try {
-    enforceSecurityBoundary(operationSecurity.cartActor);
-    throw new Error("The cart actor security boundary did not fail closed.");
+    if (request.headers.has("X-ShopHub-Request")) {
+      const bootstrap = await secureBootstrapCart(request);
+      const headers = new Headers();
+      for (const value of bootstrap.setCookies) headers.append("Set-Cookie", value);
+      for (const value of bootstrap.deleteCookies) headers.append("Set-Cookie", value);
+      return jsonResponse(context, getCart(bootstrap.actor), { headers });
+    }
+    await assertRequestSecurity(request, { body: "forbidden" });
+    const resolved = await resolveCartActor(request);
+    return jsonResponse(context, getCart(resolved.actor));
   } catch (error) {
     return failure(context, error, "getCart");
   }

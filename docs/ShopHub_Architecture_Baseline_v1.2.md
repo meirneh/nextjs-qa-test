@@ -1,11 +1,12 @@
 # ShopHub — Full-Stack QA Playground
+
 ## Approved Architecture Baseline
 
-Version 1.1 | 2026-11-13 | Phase 03 CLOSED — PASS | Phase 04 Part 1 CLOSED — PASS
+Version 1.2 | 2026-12-18 | Phase 03 CLOSED — PASS | Phase 04 Part 1 CLOSED — PASS | Phase 07 Part 4 Step 2.4 CLOSED — PASS
 
 Repository: https://github.com/meirneh/nextjs-qa-test
 
-This is the implementation reference accompanying the ShopHub Roadmap (v1.2 planned at this session closure). It consolidates the approved Phase 03 design and Phase 04 Part 1 platform validation, not an implemented persistence system. Later approved corrections supersede earlier proposals. Physical implementation details and technical validations remain open where identified. No new feature or architectural decision is authorized by this consolidation. The SRS and adapted STD belong to Phase 10.
+This is the implementation reference accompanying the ShopHub Roadmap. It consolidates the approved Phase 03 design, Phase 04 Part 1 platform validation, and the approved Phase 07 Part 4 Step 2.4 documentation alignment. Later approved corrections supersede earlier proposals. Physical implementation details and technical validations remain open where identified. No new feature or architectural decision is authorized by this consolidation. The SRS and adapted STD belong to Phase 10.
 
 Baseline: AD-001–AD-073; nine persistent domain entities; 44 REST operations; ten administrative pages; zero identified architectural blockers or required corrections. All seven design Parts are closed.
 
@@ -15,22 +16,22 @@ Mission: extend the existing ecommerce into a stable, reproducible, locally cont
 
 Preserve home, catalog, search, filters, sorting, product details, cart, checkout and confirmation, original product IDs/data and useful test IDs. Replace simulated order persistence with real persistent orders; payment remains simulated. Support guest and authenticated shopping, registration/login/logout, customer order history and eligible cancellation, basic administration of products/categories/inventory/users/orders, controlled lifecycle, API documentation and diagnostics. No public hosting requirement.
 
-| ID | Requirement |
-|---|---|
-| AR-001 | Functional Preservation |
-| AR-002 | Separation of Concerns |
-| AR-003 | Data Persistence |
-| AR-004 | API Testability |
-| AR-005 | Data Integrity |
-| AR-006 | Security |
+| ID     | Requirement               |
+| ------ | ------------------------- |
+| AR-001 | Functional Preservation   |
+| AR-002 | Separation of Concerns    |
+| AR-003 | Data Persistence          |
+| AR-004 | API Testability           |
+| AR-005 | Data Integrity            |
+| AR-006 | Security                  |
 | AR-007 | Controlled Data Lifecycle |
-| AR-008 | Environment Isolation |
-| AR-009 | Portability |
-| AR-010 | Observability |
-| AR-011 | Maintainability |
-| AR-012 | Automation Independence |
-| AR-013 | Reproducibility |
-| AR-014 | Local Development |
+| AR-008 | Environment Isolation     |
+| AR-009 | Portability               |
+| AR-010 | Observability             |
+| AR-011 | Maintainability           |
+| AR-012 | Automation Independence   |
+| AR-013 | Reproducibility           |
+| AR-014 | Local Development         |
 
 Constraints AC-001–010 respectively: preserve ecommerce; extend rather than rebuild; avoid unnecessary complexity; no real payment; no mandatory public hosting; no mandatory local Docker; no new automation frameworks in SUT repository; no speculative refactoring; no unnecessary external services; Windows/Linux compatibility.
 
@@ -42,22 +43,22 @@ Historical QA_TEST_INSTRUCTIONS.md applies to the original assignment only; pres
 
 Approved local platform versions after Phase 04 Part 1:
 
-| Technology | Version | Classification |
-|---|---|---|
-| Node.js | 24.17.0 | Node 24 LTS, Windows x64 validated |
-| npm | 11.13.0 | Local tooling |
-| Next.js | 16.4.6 | Runtime |
-| eslint-config-next | 16.4.6 | Development |
-| React / React DOM | 19.2.0 | Runtime |
-| TypeScript | 5.9.3 | Development, existing resolution |
-| Playwright | 1.57.0 | Existing legacy test tooling |
-| SQLite | 3.54.1 | Observed native runtime |
-| drizzle-orm | 0.45.4 | Runtime |
-| better-sqlite3 | 13.1.1 | Runtime |
-| argon2 (node-argon2) | 0.45.2 | Runtime |
-| drizzle-kit | 0.31.11 | Development |
-| @types/better-sqlite3 | 9.6.0 | Development |
-| @types/node | 24.19.2 | Development |
+| Technology            | Version | Classification                     |
+| --------------------- | ------- | ---------------------------------- |
+| Node.js               | 24.17.0 | Node 24 LTS, Windows x64 validated |
+| npm                   | 11.13.0 | Local tooling                      |
+| Next.js               | 16.4.6  | Runtime                            |
+| eslint-config-next    | 16.4.6  | Development                        |
+| React / React DOM     | 19.2.0  | Runtime                            |
+| TypeScript            | 5.9.3   | Development, existing resolution   |
+| Playwright            | 1.57.0  | Existing legacy test tooling       |
+| SQLite                | 3.54.1  | Observed native runtime            |
+| drizzle-orm           | 0.45.4  | Runtime                            |
+| better-sqlite3        | 13.1.1  | Runtime                            |
+| argon2 (node-argon2)  | 0.45.2  | Runtime                            |
+| drizzle-kit           | 0.31.11 | Development                        |
+| @types/better-sqlite3 | 9.6.0   | Development                        |
+| @types/node           | 24.19.2 | Development                        |
 
 The six persistence dependencies and the two Next.js upgrades are pinned exactly. Existing unrelated dependency declarations remain unchanged. jose remains approved for signed capabilities but is not installed; its exact version requires validation when needed. Do not upgrade unrelated dependencies speculatively. See section 13 for validation scope and accepted security risks.
 
@@ -78,17 +79,17 @@ Lazy connection per process/path, reuse across development HMR, no initializatio
 
 Nine domain tables. English plural snake_case; opaque immutable text IDs, new IDs may be UUID; preserve product IDs `1`–`12`. UTC timestamps, physical encoding pending. Explicit NOT NULL including PKs. Below `?` means nullable; all other fields required. PK and unique constraints explicit. Server generates timestamps/IDs; do not infer SQL defaults from logical timestamps.
 
-| Table | Columns and constraints |
-|---|---|
-| categories | id PK; name; name_key UNIQUE normalized nonempty not `all`; archived_at?; created_at; updated_at |
-| products | id PK; category_id FK; name; description; image_url; price_minor positive; currency USD; stock_quantity integer 0–10000 default 0; rating 0–5; reviews_count nonnegative integer; version nonnegative integer default 0; archived_at?; created_at; updated_at |
-| users | id PK; email_normalized UNIQUE; first_name; last_name; password_hash; role CUSTOMER default or ADMIN; deactivated_at?; created_at; updated_at |
-| sessions | id PK; user_id FK; token_hash UNIQUE; created_at; expires_at > created_at; revoked_at? |
-| carts | id PK; user_id? FK UNIQUE; guest_token_hash? UNIQUE; guest_expires_at?; version nonnegative default 0; created_at; updated_at |
-| cart_items | cart_id FK + product_id FK composite PK; quantity integer 1–100; updated_at |
-| orders | id PK; order_number UNIQUE; user_id? FK; status; checkout_key UNIQUE globally; checkout_subject_hash; checkout_request_hash; checkout_cart_id_snapshot (no FK); checkout_cart_version nonnegative; customer_first_name; customer_last_name; customer_email; customer_phone; shipping_address_line; shipping_city; shipping_state; shipping_postal_code; currency USD; subtotal_minor positive; tax_rate_bps fixed 1000; tax_minor; shipping_minor fixed 0; total_minor; guest_access_expires_at?; created_at; completed_at?; completed_by_user_id? FK; cancelled_at?; cancelled_by_user_id? FK |
-| order_items | order_id FK + product_id FK composite PK; product_name_snapshot; category_name_snapshot; quantity integer 1–100; unit_price_minor positive; line_total_minor = quantity × unit_price_minor |
-| payments | order_id PK/FK; simulation_reference UNIQUE; result APPROVED or REJECTED immutable; amount_minor positive; currency USD; rejection_code? only for REJECTED and required then; processed_at; voided_at? only APPROVED |
+| Table       | Columns and constraints                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| categories  | id PK; name; name_key UNIQUE normalized nonempty not `all`; archived_at?; created_at; updated_at                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| products    | id PK; category_id FK; name; description; image_url; price_minor positive; currency USD; stock_quantity integer 0–10000 default 0; rating 0–5; reviews_count nonnegative integer; version nonnegative integer default 0; archived_at?; created_at; updated_at                                                                                                                                                                                                                                                                                                                                  |
+| users       | id PK; email_normalized UNIQUE; first_name; last_name; password_hash; role CUSTOMER default or ADMIN; deactivated_at?; created_at; updated_at                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| sessions    | id PK; user_id FK; token_hash UNIQUE; created_at; expires_at > created_at; revoked_at?                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| carts       | id PK; user_id? FK UNIQUE; guest_token_hash? UNIQUE; guest_expires_at?; version nonnegative default 0; created_at; updated_at                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| cart_items  | cart_id FK + product_id FK composite PK; quantity integer 1–100; updated_at                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| orders      | id PK; order_number UNIQUE; user_id? FK; status; checkout_key UNIQUE globally; checkout_subject_hash; checkout_request_hash; checkout_cart_id_snapshot (no FK); checkout_cart_version nonnegative; customer_first_name; customer_last_name; customer_email; customer_phone; shipping_address_line; shipping_city; shipping_state; shipping_postal_code; currency USD; subtotal_minor positive; tax_rate_bps fixed 1000; tax_minor; shipping_minor fixed 0; total_minor; guest_access_expires_at?; created_at; completed_at?; completed_by_user_id? FK; cancelled_at?; cancelled_by_user_id? FK |
+| order_items | order_id FK + product_id FK composite PK; product_name_snapshot; category_name_snapshot; quantity integer 1–100; unit_price_minor positive; line_total_minor = quantity × unit_price_minor                                                                                                                                                                                                                                                                                                                                                                                                     |
+| payments    | order_id PK/FK; simulation_reference UNIQUE; result APPROVED or REJECTED immutable; amount_minor positive; currency USD; rejection_code? only for REJECTED and required then; processed_at; voided_at? only APPROVED                                                                                                                                                                                                                                                                                                                                                                           |
 
 Relationships: Category 1:N Product; User 1:N Session; User optional 1:1 Cart; Cart 1:N CartItem; Product 1:N CartItem; User optional 1:N Order; Order 1:N OrderItem; Product 1:N OrderItem; Order 1:1 Payment. All FK updates/deletes RESTRICT except cart_items.cart_id ON DELETE CASCADE. No SET NULL. Order actor FKs reference users. No in_stock column, separate inventory, role, address, review, payment history or status history entity. Technical singleton `_shophub_system_state` and migration journal are not domain entities.
 
@@ -110,59 +111,59 @@ Pagination page=1, pageSize=20 max100, totalPages=0 for empty, out-of-range page
 
 P = public (guest or authenticated); A = ADMIN; S = valid account session; C = own cart context; M = authenticated pending merge capability; O = owner/admin/scoped guest order access. J = JSON body; K = idempotency key. All mutations require origin/header checks, including bodyless operations. Paths below relative to /api/v1 unless explicitly /api/health or /api/openapi.
 
-| # | Method and path | operationId | Access | Input | Success |
-|---:|---|---|---|---|---|
-| 1 | GET `/products` | `listProducts` | P; A for archived visibility | `ProductQuery`; no body | 200 `Page<ProductPublic>` or `Page<ProductAdmin>` |
-| 2 | GET `/products/{productId}` | `getProduct` | P; A for archived | None | 200 `ProductPublic` or `ProductAdmin` |
-| 3 | POST `/products` | `createProduct` | A | `CreateProduct` | 201 `ProductAdmin` |
-| 4 | PATCH `/products/{productId}` | `updateProduct` | A | `UpdateProduct` | 200 `ProductAdmin` |
-| 5 | POST `/products/{productId}/archive` | `archiveProduct` | A | `ExpectedVersion` | 200 `ProductAdmin` |
-| 6 | DELETE `/products/{productId}` | `deleteProduct` | A | Required query `expectedVersion`; no body | 204 |
-| 7 | GET `/categories` | `listCategories` | P; A for archived visibility | `CategoryQuery`; no body | 200 `Page<CategoryPublic>` or `Page<CategoryAdmin>` |
-| 8 | GET `/categories/{categoryId}` | `getCategory` | P; A for archived | None | 200 `CategoryPublic` or `CategoryAdmin` |
-| 9 | POST `/categories` | `createCategory` | A | `CreateCategory` | 201 `CategoryAdmin` |
-| 10 | PATCH `/categories/{categoryId}` | `updateCategory` | A | `UpdateCategory` | 200 `CategoryAdmin` |
-| 11 | POST `/categories/{categoryId}/archive` | `archiveCategory` | A | None | 200 `CategoryAdmin` |
-| 12 | DELETE `/categories/{categoryId}` | `deleteCategory` | A | None | 204 |
-| 13 | GET `/inventory` | `listInventory` | A | `InventoryQuery`; no body | 200 `Page<InventoryItem>` |
-| 14 | GET `/inventory/{productId}` | `getInventory` | A | None | 200 `InventoryItem` |
-| 15 | PUT `/inventory/{productId}` | `setInventory` | A | `SetInventory` | 200 `InventoryItem` |
-| 16 | POST `/auth/register` | `register` | Guest | `RegisterRequest` | 201 `UserSelf` |
-| 17 | POST `/auth/login` | `login` | Guest; optional guest context | `LoginRequest` | 200 `LoginResult`; session cookie |
-| 18 | POST `/auth/logout` | `logout` | P; optional session | None | 204 |
-| 19 | GET `/users/me` | `getCurrentUser` | S; own | None | 200 `UserSelf` |
-| 20 | PATCH `/users/me` | `updateCurrentUser` | S; own | `UpdateProfile` | 200 `UserSelf` |
-| 21 | GET `/users` | `listUsers` | A | `UserQuery`; no body | 200 `Page<UserAdmin>` |
-| 22 | GET `/users/{userId}` | `getUser` | A | None | 200 `UserAdmin` |
-| 23 | PATCH `/users/{userId}` | `updateUser` | A | `UpdateUser` | 200 `UserAdmin` |
-| 24 | PUT `/users/{userId}/role` | `setUserRole` | A | `SetUserRole` | 200 `UserAdmin` |
-| 25 | POST `/users/{userId}/deactivate` | `deactivateUser` | A | None | 200 `UserAdmin` |
-| 26 | GET `/cart` | `getCart` | C; secure bootstrap allowed | None | 200 `Cart` |
-| 27 | POST `/cart/items` | `addCartItem` | C | `AddCartItem` | 200 `Cart` |
-| 28 | PATCH `/cart/items/{productId}` | `setCartItemQuantity` | C | `SetCartItemQuantity` | 200 `Cart` |
-| 29 | DELETE `/cart/items/{productId}` | `removeCartItem` | C | Required query `expectedVersion` | 200 `Cart` |
-| 30 | DELETE `/cart/items` | `clearCart` | C | Required query `expectedVersion` | 200 `Cart` |
-| 31 | GET `/cart/summary` | `getCartSummary` | C | None | 200 `CartSummary` |
-| 32 | GET `/cart/merge` | `getPendingCartMerge` | S; M if pending | None | 200 `PendingMerge` |
-| 33 | PATCH `/cart/merge/items/{productId}` | `reducePendingMergeItem` | M | `ReduceMergeItem` | 200 `PendingMerge` |
-| 34 | DELETE `/cart/merge/items/{productId}` | `removePendingMergeItem` | M | Required query `expectedVersion` | 200 `PendingMerge` |
-| 35 | DELETE `/cart/merge/items` | `clearPendingMergeItems` | M | Required query `expectedVersion` | 200 `PendingMerge` |
-| 36 | POST `/cart/merge` | `retryCartMerge` | S; M if pending | `RetryMerge` | 200 `MergeResult` |
-| 37 | POST `/cart/checkout-confirmation` | `confirmCheckout` | C | `ConfirmCheckout` | 200 `CheckoutConfirmation` |
-| 38 | POST `/orders` | `checkout` | C; K; original actor for replay | `CheckoutRequest` | 201 `CheckoutResult`; replay 200 same schema |
-| 39 | GET `/orders` | `listOrders` | S; A for all | `OrderQuery`; no body | 200 `Page<OrderSummary>` |
-| 40 | GET `/orders/{orderId}` | `getOrder` | O | None | 200 `Order` |
-| 41 | POST `/orders/{orderId}/cancel` | `cancelOrder` | S; owner or A | None | 200 `Order` |
-| 42 | POST `/orders/{orderId}/complete` | `completeOrder` | A | None | 200 `Order` |
-| 43 | GET `/api/health` | `getHealth` | P | None | 200 `Health` |
-| 44 | GET `/api/openapi` | `getOpenApiDocument` | P | None | 200 OpenAPI document |
+|   # | Method and path                         | operationId              | Access                          | Input                                     | Success                                             |
+| --: | --------------------------------------- | ------------------------ | ------------------------------- | ----------------------------------------- | --------------------------------------------------- |
+|   1 | GET `/products`                         | `listProducts`           | P; A for archived visibility    | `ProductQuery`; no body                   | 200 `Page<ProductPublic>` or `Page<ProductAdmin>`   |
+|   2 | GET `/products/{productId}`             | `getProduct`             | P; A for archived               | None                                      | 200 `ProductPublic` or `ProductAdmin`               |
+|   3 | POST `/products`                        | `createProduct`          | A                               | `CreateProduct`                           | 201 `ProductAdmin`                                  |
+|   4 | PATCH `/products/{productId}`           | `updateProduct`          | A                               | `UpdateProduct`                           | 200 `ProductAdmin`                                  |
+|   5 | POST `/products/{productId}/archive`    | `archiveProduct`         | A                               | `ExpectedVersion`                         | 200 `ProductAdmin`                                  |
+|   6 | DELETE `/products/{productId}`          | `deleteProduct`          | A                               | Required query `expectedVersion`; no body | 204                                                 |
+|   7 | GET `/categories`                       | `listCategories`         | P; A for archived visibility    | `CategoryQuery`; no body                  | 200 `Page<CategoryPublic>` or `Page<CategoryAdmin>` |
+|   8 | GET `/categories/{categoryId}`          | `getCategory`            | P; A for archived               | None                                      | 200 `CategoryPublic` or `CategoryAdmin`             |
+|   9 | POST `/categories`                      | `createCategory`         | A                               | `CreateCategory`                          | 201 `CategoryAdmin`                                 |
+|  10 | PATCH `/categories/{categoryId}`        | `updateCategory`         | A                               | `UpdateCategory`                          | 200 `CategoryAdmin`                                 |
+|  11 | POST `/categories/{categoryId}/archive` | `archiveCategory`        | A                               | None                                      | 200 `CategoryAdmin`                                 |
+|  12 | DELETE `/categories/{categoryId}`       | `deleteCategory`         | A                               | None                                      | 204                                                 |
+|  13 | GET `/inventory`                        | `listInventory`          | A                               | `InventoryQuery`; no body                 | 200 `Page<InventoryItem>`                           |
+|  14 | GET `/inventory/{productId}`            | `getInventory`           | A                               | None                                      | 200 `InventoryItem`                                 |
+|  15 | PUT `/inventory/{productId}`            | `setInventory`           | A                               | `SetInventory`                            | 200 `InventoryItem`                                 |
+|  16 | POST `/auth/register`                   | `register`               | Guest                           | `RegisterRequest`                         | 201 `UserSelf`                                      |
+|  17 | POST `/auth/login`                      | `login`                  | Guest; optional guest context   | `LoginRequest`                            | 200 `LoginResult`; session cookie                   |
+|  18 | POST `/auth/logout`                     | `logout`                 | P; optional session             | None                                      | 204                                                 |
+|  19 | GET `/users/me`                         | `getCurrentUser`         | S; own                          | None                                      | 200 `UserSelf`                                      |
+|  20 | PATCH `/users/me`                       | `updateCurrentUser`      | S; own                          | `UpdateProfile`                           | 200 `UserSelf`                                      |
+|  21 | GET `/users`                            | `listUsers`              | A                               | `UserQuery`; no body                      | 200 `Page<UserAdmin>`                               |
+|  22 | GET `/users/{userId}`                   | `getUser`                | A                               | None                                      | 200 `UserAdmin`                                     |
+|  23 | PATCH `/users/{userId}`                 | `updateUser`             | A                               | `UpdateUser`                              | 200 `UserAdmin`                                     |
+|  24 | PUT `/users/{userId}/role`              | `setUserRole`            | A                               | `SetUserRole`                             | 200 `UserAdmin`                                     |
+|  25 | POST `/users/{userId}/deactivate`       | `deactivateUser`         | A                               | None                                      | 200 `UserAdmin`                                     |
+|  26 | GET `/cart`                             | `getCart`                | C; secure bootstrap allowed     | None                                      | 200 `Cart`                                          |
+|  27 | POST `/cart/items`                      | `addCartItem`            | C                               | `AddCartItem`                             | 200 `Cart`                                          |
+|  28 | PATCH `/cart/items/{productId}`         | `setCartItemQuantity`    | C                               | `SetCartItemQuantity`                     | 200 `Cart`                                          |
+|  29 | DELETE `/cart/items/{productId}`        | `removeCartItem`         | C                               | Required query `expectedVersion`          | 200 `Cart`                                          |
+|  30 | DELETE `/cart/items`                    | `clearCart`              | C                               | Required query `expectedVersion`          | 200 `Cart`                                          |
+|  31 | GET `/cart/summary`                     | `getCartSummary`         | C                               | None                                      | 200 `CartSummary`                                   |
+|  32 | GET `/cart/merge`                       | `getPendingCartMerge`    | S; M if pending                 | None                                      | 200 `PendingMerge`                                  |
+|  33 | PATCH `/cart/merge/items/{productId}`   | `reducePendingMergeItem` | M                               | `ReduceMergeItem`                         | 200 `PendingMerge`                                  |
+|  34 | DELETE `/cart/merge/items/{productId}`  | `removePendingMergeItem` | M                               | Required query `expectedVersion`          | 200 `PendingMerge`                                  |
+|  35 | DELETE `/cart/merge/items`              | `clearPendingMergeItems` | M                               | Required query `expectedVersion`          | 200 `PendingMerge`                                  |
+|  36 | POST `/cart/merge`                      | `retryCartMerge`         | S; M if pending                 | `RetryMerge`                              | 200 `MergeResult`                                   |
+|  37 | POST `/cart/checkout-confirmation`      | `confirmCheckout`        | C                               | `ConfirmCheckout`                         | 200 `CheckoutConfirmation`                          |
+|  38 | POST `/orders`                          | `checkout`               | C; K; original actor for replay | `CheckoutRequest`                         | 201 `CheckoutResult`; replay 200 same schema        |
+|  39 | GET `/orders`                           | `listOrders`             | S; A for all                    | `OrderQuery`; no body                     | 200 `Page<OrderSummary>`                            |
+|  40 | GET `/orders/{orderId}`                 | `getOrder`               | O                               | None                                      | 200 `Order`                                         |
+|  41 | POST `/orders/{orderId}/cancel`         | `cancelOrder`            | S; owner or A                   | None                                      | 200 `Order`                                         |
+|  42 | POST `/orders/{orderId}/complete`       | `completeOrder`          | A                               | None                                      | 200 `Order`                                         |
+|  43 | GET `/api/health`                       | `getHealth`              | P                               | None                                      | 200 `Health`                                        |
+|  44 | GET `/api/openapi`                      | `getOpenApiDocument`     | P                               | None                                      | 200 OpenAPI document                                |
 
 ### 4.2 DTOs and operation-specific rules
 
 - ProductPublic: id,name,description,priceMinor,currency,category,imageUrl,inStock,rating,reviewsCount. ProductAdmin adds version,archivedAt,createdAt,updatedAt. CategoryPublic id/name; CategoryAdmin adds archive/timestamps. ADMIN receives admin DTO even for active resources. CreateProduct name,description,priceMinor,categoryId,imageUrl, optional rating/reviewsCount default0; stock starts zero. UpdateProduct expectedVersion and at least one editable catalog field. Archive expectedVersion, repeated archive no-op; delete expectedVersion query, no body. Physical deletion permitted active or archived only without dependencies. Category create/update name; reserved All (trim/case-insensitive) 422 RESERVED_CATEGORY_NAME; duplicate409 CATEGORY_NAME_CONFLICT. Category archive only after active products reassigned/archived; delete only no products. No unarchive.
 - InventoryItem: productId,productName,categoryId,archived,stockQuantity,inStock,returnableQuantity,maximumAllowedStock,version. SetInventory stockQuantity and expectedVersion. Outside range422; capacity or revision409. No public capacity exposure.
 - RegisterRequest firstName,lastName,email,password; CUSTOMER only, reject role/status/id, no auto login. LoginRequest email/password. LoginResult user and cartMerge status NOT_NEEDED/MERGED/PENDING, reason null/QUANTITY_LIMIT/RETRY_REQUIRED and conflicts. Generic invalid credentials401. Register/login valid existing session409 ALREADY_AUTHENTICATED. Logout204 even absent. UserSelf id,firstName,lastName,email,role,createdAt,updatedAt; UserAdmin adds status,deactivatedAt. Profile/admin update only permitted profile fields; role PUT separate; deactivate POST separate. No password reset, reactivation or physical user delete.
-- Cart id nullable,version,items,updatedAt nullable; logical empty version0 no DB row. Item includes product details/archive,quantity,current price/currency,availableQuantity=min(stock,100),lineTotal nullable,issues. CartSummary totals nullable,checkoutEligible,issues,summaryToken nullable,expiresAt nullable. AddCartItem productId,quantity 1–100,expectedVersion; SetCartItemQuantity quantity 0–100,expectedVersion; zero removes; delete/clear expectedVersion query. Effective change increments cart version; no-op does not. PendingMerge includes source/target versions and conflicts; corrections reduce only; RetryMerge uses source/target versions. Missing pending context GET NONE, retry NO_PENDING_SOURCE200; missing correction resource404. ConfirmCheckout `{summaryToken,idempotencyKey}`; CheckoutConfirmation signed token and expiry. No stock reservation.
+- Cart id nullable,version,items,updatedAt nullable; empty Account Cart may be represented logically with version0 and no DB row, while Secure Bootstrap persists an empty Guest Cart before issuing its Guest Cart Credential. A Guest Cart Credential is authorized only when its hash and expiry match a valid persisted Guest Cart; it never creates a cart implicitly. Item includes product details/archive,quantity,current price/currency,availableQuantity=min(stock,100),lineTotal nullable,issues. AddCartItem productId,quantity 1–100,expectedVersion; SetCartItemQuantity quantity 0–100,expectedVersion; zero removes; delete/clear expectedVersion query. Effective change increments cart version; no-op does not. First Guest AddCartItem uses the previously persisted empty cart; Account Cart first-add creation remains unchanged. Removing the last Guest item and Clear Cart preserve the persisted empty Guest Cart and valid credential. PendingMerge includes source/target versions and conflicts; corrections reduce only; RetryMerge uses source/target versions. Missing pending context GET NONE, retry NO_PENDING_SOURCE200; missing correction resource404. ConfirmCheckout `{summaryToken,idempotencyKey}`; CheckoutConfirmation signed token and expiry. No stock reservation.
 - CheckoutRequest confirmationToken, customer firstName,lastName,email,phone, shipping address,city,state,zipCode, payment scenario APPROVED/REJECTED. Phone10 digits, zip5, address1–200, city/state1–100. No card, userId, items, prices or totals input. OrderItem productId,name,unitPriceMinor,quantity,lineTotalMinor. PaymentOutcome reference,result,amountMinor,currency,rejectionCode,processedAt; Payment adds effective status and voidedAt. CheckoutResult orderId,orderNumber,original status CONFIRMED or PAYMENT_FAILED,createdAt,totals,original payment. OrderSummary id,orderNumber,status,createdAt,totalMinor,currency,itemCount (sum quantities),paymentStatus. Order full userId nullable,customer,shipping,items,totals,payment,timestamps. Original checkout result immutable; GET returns current state. Both approved and rejected checkout201, replay200. Cancel repeated cancelled200; completed/failed409. Complete only CONFIRMED; repeated complete409.
 - Health200 UP or503 DB DOWN/NOT_READY, read-only no creation or secrets. OpenAPI 3.1.2 public document, reusable schemas/headers/errors/tags, cookie apiKey schemes SessionAuth/GuestCartAuth/PendingMergeAuth/GuestOrderAuth, documented RBAC. Same-origin Swagger UI progressively in Phase05; browser manages HttpOnly cookies, not manual Authorize token. No extra Payments/Sessions/admin API.
 
@@ -186,9 +187,9 @@ Logs structured safe requestId,operationId,actor reference,code,commit/rollback,
 
 Opaque persistent sessions: random32-byte base64url token, purpose/generation HMAC-SHA256 hash in DB. Current role/status every request and inside mutations. New token login, no fixation; multiple independent sessions; logout current, deactivate all atomically. Public registration CUSTOMER only. Password 15–128 Unicode characters max512 UTF8 bytes, exact spaces/no trim/normalization/composition/truncation/rotation. Argon2id node-argon2 memory19456KiB,time2,parallelism1,salt16,hash32 PHC; no pepper. Dummy hash nonexistent/inactive; verify outside transaction then revalidate. No recovery/MFA/email verification. Registration duplicate409 enumeration accepted. In-memory bounded TTL rate limits login10/email/15min and60/IP/15min, register10/IP/15min; hashing concurrency2 bounded queue, saturation503; 429 Retry-After, no permanent lock, process reset accepted, single instance only.
 
-Cookies HttpOnly, host-only, Path=/, SameSite=Lax, Secure HTTPS, Max-Age remaining, delete same attributes. HTTPS names `__Host-shophub_session`, `__Host-shophub_guest`, `__Host-shophub_cart`, `__Host-shophub_merge`, `__Host-shophub_order_<orderId>`; HTTP local names without __Host- prefix, Secure false; only configured family accepted. No localStorage credentials/roles. Playwright/Postman real cookie jar, storageState sensitive. Session absolute expiry no idle/sliding/refresh. Cleanup hourly batches/startup maintenance as explicitly scheduled, never health or implicit lifecycle startup.
+Cookies HttpOnly, host-only, Path=/, SameSite=Lax, Secure HTTPS, Max-Age remaining, delete same attributes. HTTPS names `__Host-shophub_session`, `__Host-shophub_guest`, `__Host-shophub_cart`, `__Host-shophub_merge`, `__Host-shophub_order_<orderId>`; HTTP local names without \_\_Host- prefix, Secure false; only configured family accepted. No localStorage credentials/roles. Playwright/Postman real cookie jar, storageState sensitive. Session absolute expiry no idle/sliding/refresh. Cleanup hourly batches/startup maintenance as explicitly scheduled, never health or implicit lifecycle startup.
 
-Guest identity separate from guest cart credential, signed purpose/nonce/guestId; no email/IP fingerprint. GET cart secure bootstrap can issue credentials but no row; first add atomic. Guest cart persisted capability hash/expiry. Login creates session and acquires source in short transaction by conditional rotation to merge-only capability, invalidating old ordinary guest cart access; signed pending context binds sourceCartId,userId,sessionId,capability,generation,expiry. Merge own transaction; only one concurrent login acquires. Pending context must persist before reporting pending. Lost successful merge response does not duplicate; lost pending response source inaccessible until cleanup, no cross-session recovery. Logout clears received guest identity/cart/merge/order cookies, revokes session, pending source inaccessible until expiry, private cart preserved.
+Guest identity separate from guest cart credential, signed purpose/nonce/guestId; no email/IP fingerprint. GET cart Secure Bootstrap persists an empty Guest Cart before issuing its Guest Cart Credential; every authorized Guest Cart Credential must match a valid persisted Guest Cart. Secure Bootstrap over a valid existing Guest Cart does not create another cart, and Guest Identity recovery does not change its content or version. First Guest AddCartItem uses the persisted cart; mutations never perform implicit Secure Bootstrap. Removing the last Guest item and Clear Cart preserve the empty persisted Guest Cart and credential. Account Cart creation during first add remains unchanged. Login creates session and acquires source in short transaction by conditional rotation to merge-only capability, invalidating old ordinary guest cart access; signed pending context binds sourceCartId,userId,sessionId,capability,generation,expiry. Merge own transaction; only one concurrent login acquires. Pending context must persist before reporting pending. Lost successful merge response does not duplicate; lost pending response source inaccessible until cleanup, no cross-session recovery. Logout clears received guest identity/cart/merge/order cookies, revokes session, pending source inaccessible until expiry, private cart preserved.
 
 Signed JWS HS256 via jose, strict alg/issuer/audience/claims/generation, purpose-separated HKDF-SHA256 keys from master key, no PII. Summary and confirmation bind actor/cart/version/digest/prices/totals/USD/tax/iat/exp, confirmation also key. No confidentiality claim. Clock tolerance5s candidate pending validation. Stable historical subject key independent of generation (AD-060), e.g. `shophub/checkout-subject/v1`; canonical subjects `v1:account:<userId>` and `v1:guest:<guestId>`, role excluded, HMAC-SHA256 constant-time comparison. Physical hash encoding pending. Guest order read signed purpose/orderId/guestId/scope/generation/iat/exp matches order subject and fixed deadline; no new DB column. Replay requires original actor, not read cookie; guest read token cannot authorize checkout/history/cancel/complete. Guest read deadline fixed at creation; reissue capped by identity expiry and deadline, replay after deadline still200 if original identity valid, no read cookie. Manage at most10 received order cookies per browser/env (best effort under concurrency), remove invalid/expired/wrong generation, evict oldest signed issuedAt when new distinct exceeds cap; reissue same replaces. No individual revocation of copied guest read token until expiry/reset. No email ownership or account linking.
 
@@ -198,7 +199,7 @@ Central policy, service authoritative resource ownership, revalidate current ses
 
 Replay precedence: account order valid original session200, other account404, absent session401. Guest order valid original guest identity200 with or without valid account session; absent session and absent/invalid/expired identity401; foreign valid identity404; valid account session but missing/invalid/foreign guest identity404; invalid session blocks replay401 even with original guest identity. Role no override. New checkout uses session precedence. Login valid session409; expired/revoked/absent session can authenticate, invalid guest cart does not block login. Logout204 after CSRF.
 
-GET cart ordinary valid session or guest cart read no bootstrap/CSRF. Issuing credentials requires origin/header checks. Invalid/expired/revoked guest cart secure bootstrap401 may clear cookies; repeat secure GET creates new context, no recovery. Valid guest cart with missing/invalid identity ordinary read allowed; secure bootstrap replaces identity without changing cart or recovering orders. Valid identity without cart bootstrap new cart, may retain identity. Invalid session+guest cart401, logout then retry. GET summary no bootstrap, missing context401.
+GET cart ordinary valid session or guest cart read no bootstrap/CSRF. Issuing credentials requires origin/header checks. Invalid/expired/revoked guest cart secure bootstrap401 may clear cookies; repeat secure GET creates new context, no recovery. Valid guest cart with missing/invalid identity ordinary read allowed; secure bootstrap replaces identity without changing cart or recovering orders. Valid identity without cart bootstrap persists a new empty Guest Cart and issues its Guest Cart Credential, while retaining the valid identity. Missing credentials bootstrap persists an empty Guest Cart before issuing both credentials. Invalid session+guest cart401, logout then retry. GET summary no bootstrap, missing context401.
 
 Last active ADMIN protection transactional: self-demotion/deactivation allowed only with another active ADMIN, no-op role same allowed, inactive not counted. Role changes immediate without session replacement; deactivate revokes all sessions. Function denial403, foreign/missing resource404, missing required auth401. Private challenges `ShopHubSession realm="ShopHub"` and `ShopHubGuest realm="ShopHub"`; no fake Bearer; interoperability pending. Security codes INVALID_CREDENTIALS, AUTHENTICATION_REQUIRED, FORBIDDEN, RESOURCE_NOT_FOUND, ALREADY_AUTHENTICATED, EMAIL_ALREADY_EXISTS, VALIDATION_ERROR, CSRF_VALIDATION_FAILED, ORIGIN_NOT_ALLOWED, REQUEST_TOO_LARGE, LAST_ACTIVE_ADMIN_REQUIRED, RATE_LIMIT_EXCEEDED, SERVICE_UNAVAILABLE, INTERNAL_ERROR. Guest read404 no challenge if no other valid auth.
 
@@ -234,35 +235,35 @@ Recovery protocol: stop/exclude app; durable maintenance marker operation ID/typ
 
 NODE_ENV belongs to Next; SHOPHUB_ENV development/qa/ci, Docker deployment mechanism not environment. Typed immutable server-only config; Next precedence process > .env.$NODE_ENV.local > .env.local except test > .env.$NODE_ENV > .env; CLI same loader @next/env explicit dependency if directly imported. .env.example placeholders, ignore real env and .shophub/. No NEXT_PUBLIC secrets. Validate before DB, redact errors, seed-only subset.
 
-| Variable | Contract |
-|---|---|
-| SHOPHUB_ENV | required development/qa/ci |
-| SHOPHUB_INSTANCE_ID | required slug |
-| SHOPHUB_DATA_DIR | optional .shophub/instances/<env>/<id> |
-| SHOPHUB_APP_ORIGIN | required canonical URL, no path/query |
-| PORT | default3000 |
-| SHOPHUB_AUTH_MASTER_KEY | required base64 32 random bytes from Phase04 |
-| SHOPHUB_SEED_ADMIN_EMAIL | default admin@shophub.local |
-| SHOPHUB_SEED_ADMIN_PASSWORD | seed-only required |
-| SHOPHUB_TRUST_PROXY | false default |
-| SHOPHUB_TRUSTED_PROXY_IPS | conditional IP/CIDR allowlist |
-| SHOPHUB_LOG_LEVEL | info default |
-| SHOPHUB_SQLITE_BUSY_TIMEOUT_MS | proposed default5000, validate |
-| SHOPHUB_SECURITY_PROFILE | standard default or qa-short-lived |
+| Variable                       | Contract                                     |
+| ------------------------------ | -------------------------------------------- |
+| SHOPHUB_ENV                    | required development/qa/ci                   |
+| SHOPHUB_INSTANCE_ID            | required slug                                |
+| SHOPHUB_DATA_DIR               | optional .shophub/instances/<env>/<id>       |
+| SHOPHUB_APP_ORIGIN             | required canonical URL, no path/query        |
+| PORT                           | default3000                                  |
+| SHOPHUB_AUTH_MASTER_KEY        | required base64 32 random bytes from Phase04 |
+| SHOPHUB_SEED_ADMIN_EMAIL       | default admin@shophub.local                  |
+| SHOPHUB_SEED_ADMIN_PASSWORD    | seed-only required                           |
+| SHOPHUB_TRUST_PROXY            | false default                                |
+| SHOPHUB_TRUSTED_PROXY_IPS      | conditional IP/CIDR allowlist                |
+| SHOPHUB_LOG_LEVEL              | info default                                 |
+| SHOPHUB_SQLITE_BUSY_TIMEOUT_MS | proposed default5000, validate               |
+| SHOPHUB_SECURITY_PROFILE       | standard default or qa-short-lived           |
 
 No SHOPHUB_SECURITY_GENERATION env variable; reject obsolete configuration. Bundle: database/shophub.sqlite + wal/shm; state/security-generation and maintenance.json; staging/<operationId>; backups. Relative paths rooted at project, canonicalize, reject escaping symlinks, identity/path/target checks before destructive operations. CI noninteractive only ci+job temporary workspace. Master key per instance stable restart/migrate/seed/cleanup; no auto rekey; lost key restore original or destructive reset. Generation file version/env/instance/database instance ID/random generation ID/epoch/createdAt/MAC canonical with purpose key; DB active ID/epoch match. db:security:init new recognized instance only after migrate before seed, reject existing. Missing/corrupt/foreign/mismatch fail closed. Marker/pending generation→DB reference→replace DB→promote file→validate→remove marker. Backup never restores retired generation file.
 
 Startup: config→canonical paths→key/generation→marker→existing DB no create→identity/schema/baseline→masterKeyId/admin→marker recheck→listen→read-only health. Failure no listen, no repair. Build must not evaluate runtime config prematurely or require DB/secrets.
 
-| Credential | standard | qa-short-lived |
-|---|---|---|
-| Session | 24h | 5min |
-| Guest identity | 30d | 10min |
-| Guest cart | 30d | 10min |
-| Pending merge | min(24h, remaining session, original cart) | min(2min, remaining session, original cart) |
-| Guest order read fixed deadline | 7d | 10min |
-| Summary | 10min | 60s |
-| Confirmation | 5min | 30s |
+| Credential                      | standard                                   | qa-short-lived                              |
+| ------------------------------- | ------------------------------------------ | ------------------------------------------- |
+| Session                         | 24h                                        | 5min                                        |
+| Guest identity                  | 30d                                        | 10min                                       |
+| Guest cart                      | 30d                                        | 10min                                       |
+| Pending merge                   | min(24h, remaining session, original cart) | min(2min, remaining session, original cart) |
+| Guest order read fixed deadline | 7d                                         | 10min                                       |
+| Summary                         | 10min                                      | 60s                                         |
+| Confirmation                    | 5min                                       | 30s                                         |
 
 Guest cart capped by identity; confirmation capped by summary; guest order cookie capped by fixed deadline and identity. Absolute expiry persisted/signed/cookie consistent. Standard default including CI; short explicit qa/ci only, development error; profile changes affect new emissions only. No individual TTL overrides, rate limit unchanged, no HTTP clock/bypass. Internal clock abstraction.
 
@@ -282,81 +283,81 @@ Independent QA: External SUT consume provided URL/API/credentials/readiness, aut
 
 All decisions below approved; descriptions in sections 1–10 are the consolidated rules. Later decisions refine earlier ones, particularly AD-060 stable historical key and environment/security profile corrections.
 
-| ID | Approved decision |
-|---|---|
+| ID     | Approved decision                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------- |
 | AD-001 | Original assignment restriction does not apply to ShopHub development; preserve historical instructions |
-| AD-002 | Modular Monolith |
-| AD-003 | Next.js Route Handlers |
-| AD-004 | Layered Architecture |
-| AD-005 | SQLite initial persistence |
-| AD-006 | Drizzle ORM + better-sqlite3 |
-| AD-007 | Preserve Existing Frontend |
-| AD-008 | Versioned REST API |
-| AD-009 | Persistent Shopping Cart |
-| AD-010 | Customer Order Cancellation |
-| AD-011 | REST API Endpoint Catalog — 44 Operations |
-| AD-012 | Explicit Business State Transitions |
-| AD-013 | Unified Public & Administrative API Resources |
-| AD-014 | Last Active Administrator Protection |
-| AD-015 | Dedicated Inventory Management |
-| AD-016 | Direct API Response Structure |
-| AD-017 | RFC 9457 Problem Details |
-| AD-018 | Explicit Version-Based Concurrency Control |
-| AD-019 | USD-Only Monetary Model |
-| AD-020 | Checkout Confirmation & Idempotency Binding |
-| AD-021 | Scoped Guest Order Authorization |
-| AD-022 | Immediate Role Permission Updates |
-| AD-023 | OpenAPI 3.1.2 & Integrated Swagger UI |
-| AD-024 | Service-Owned Transaction Boundaries |
-| AD-025 | Transaction-Aware Repositories |
-| AD-026 | Bounded SQLite Contention Retry |
-| AD-027 | Fail-Closed Security |
-| AD-028 | Local Deterministic Payment Simulator |
-| AD-029 | Context-Aware Database Error Mapping |
-| AD-030 | Persistent Opaque Session Authentication |
-| AD-031 | Argon2id Password Hashing |
-| AD-032 | Absolute Session Expiration |
-| AD-033 | Secure HttpOnly Cookie Strategy |
-| AD-034 | Purpose-Separated Guest Credentials |
-| AD-035 | Cryptographically Signed Capability Tokens |
-| AD-036 | Security Generation-Based Reset Invalidation |
-| AD-037 | Bounded Authentication Rate Limiting |
-| AD-038 | Checkout Replay Independent of Confirmation Expiration |
-| AD-039 | Documented HTTP Authentication Challenges |
-| AD-040 | Centralized Authorization Policies & Transactional Revalidation |
-| AD-041 | Purpose-Bound Credential Precedence |
-| AD-042 | Same-Origin CSRF Protection with Required Request Header |
-| AD-043 | Explicit Origin, Host & Trusted Proxy Policy |
-| AD-044 | Transactional Administrative Self-Modification Protection |
-| AD-045 | Strict Input Contracts & Bounded Request Processing |
-| AD-046 | Content Security Policy & Safe Product Image Sources |
-| AD-047 | Non-Disclosing Authorization Error Mapping |
-| AD-048 | REST-Backed Admin Dashboard |
-| AD-049 | Nested Admin Route Shell |
-| AD-050 | Server-Side Admin Entry Guard with Backend Enforcement |
-| AD-051 | Client-Side REST Resource Controllers |
-| AD-052 | URL-Driven Paginated Management Views |
-| AD-053 | Metadata-Derived Overview |
-| AD-054 | Conflict-Aware Administrative UI |
-| AD-055 | Deterministic Security Transition UX |
-| AD-056 | Explicit Database Lifecycle & Fail-Closed Startup |
-| AD-057 | Deterministic, Transactional & Drift-Detecting Baseline Seed |
-| AD-058 | API-First Test Data with Isolated Offline Fixtures |
-| AD-059 | Offline Destructive Reset & Staged Baseline Restoration |
-| AD-060 | Generation-Bound Credentials & Stable Historical Subject Hashing |
-| AD-061 | SQLite Snapshot Backup & Generation-Safe Restore |
-| AD-062 | Explicit Operational Context & Instance Identity |
-| AD-063 | Centralized Typed Server-Only Configuration |
-| AD-064 | Instance-Scoped Operational Data Bundle & Canonical Path Guarding |
-| AD-065 | Environment-Scoped Secret Lifecycle & Master-Key Identity Validation |
-| AD-066 | Host-Isolated Local Instances & External QA Configuration Contract |
-| AD-067 | Ordered Fail-Closed Startup Configuration Validation |
-| AD-068 | Debian-Based Multi-Stage Standalone Container |
-| AD-069 | Externalized Instance-Scoped Persistent Data Volume |
-| AD-070 | One-Off Containerized Lifecycle Operations |
-| AD-071 | Ephemeral Per-Job CI SUT Provisioning |
-| AD-072 | Source-Pinned Local Image Strategy for Independent QA |
-| AD-073 | Least-Privilege CI & Sanitized Failure Diagnostics |
+| AD-002 | Modular Monolith                                                                                        |
+| AD-003 | Next.js Route Handlers                                                                                  |
+| AD-004 | Layered Architecture                                                                                    |
+| AD-005 | SQLite initial persistence                                                                              |
+| AD-006 | Drizzle ORM + better-sqlite3                                                                            |
+| AD-007 | Preserve Existing Frontend                                                                              |
+| AD-008 | Versioned REST API                                                                                      |
+| AD-009 | Persistent Shopping Cart                                                                                |
+| AD-010 | Customer Order Cancellation                                                                             |
+| AD-011 | REST API Endpoint Catalog — 44 Operations                                                               |
+| AD-012 | Explicit Business State Transitions                                                                     |
+| AD-013 | Unified Public & Administrative API Resources                                                           |
+| AD-014 | Last Active Administrator Protection                                                                    |
+| AD-015 | Dedicated Inventory Management                                                                          |
+| AD-016 | Direct API Response Structure                                                                           |
+| AD-017 | RFC 9457 Problem Details                                                                                |
+| AD-018 | Explicit Version-Based Concurrency Control                                                              |
+| AD-019 | USD-Only Monetary Model                                                                                 |
+| AD-020 | Checkout Confirmation & Idempotency Binding                                                             |
+| AD-021 | Scoped Guest Order Authorization                                                                        |
+| AD-022 | Immediate Role Permission Updates                                                                       |
+| AD-023 | OpenAPI 3.1.2 & Integrated Swagger UI                                                                   |
+| AD-024 | Service-Owned Transaction Boundaries                                                                    |
+| AD-025 | Transaction-Aware Repositories                                                                          |
+| AD-026 | Bounded SQLite Contention Retry                                                                         |
+| AD-027 | Fail-Closed Security                                                                                    |
+| AD-028 | Local Deterministic Payment Simulator                                                                   |
+| AD-029 | Context-Aware Database Error Mapping                                                                    |
+| AD-030 | Persistent Opaque Session Authentication                                                                |
+| AD-031 | Argon2id Password Hashing                                                                               |
+| AD-032 | Absolute Session Expiration                                                                             |
+| AD-033 | Secure HttpOnly Cookie Strategy                                                                         |
+| AD-034 | Purpose-Separated Guest Credentials                                                                     |
+| AD-035 | Cryptographically Signed Capability Tokens                                                              |
+| AD-036 | Security Generation-Based Reset Invalidation                                                            |
+| AD-037 | Bounded Authentication Rate Limiting                                                                    |
+| AD-038 | Checkout Replay Independent of Confirmation Expiration                                                  |
+| AD-039 | Documented HTTP Authentication Challenges                                                               |
+| AD-040 | Centralized Authorization Policies & Transactional Revalidation                                         |
+| AD-041 | Purpose-Bound Credential Precedence                                                                     |
+| AD-042 | Same-Origin CSRF Protection with Required Request Header                                                |
+| AD-043 | Explicit Origin, Host & Trusted Proxy Policy                                                            |
+| AD-044 | Transactional Administrative Self-Modification Protection                                               |
+| AD-045 | Strict Input Contracts & Bounded Request Processing                                                     |
+| AD-046 | Content Security Policy & Safe Product Image Sources                                                    |
+| AD-047 | Non-Disclosing Authorization Error Mapping                                                              |
+| AD-048 | REST-Backed Admin Dashboard                                                                             |
+| AD-049 | Nested Admin Route Shell                                                                                |
+| AD-050 | Server-Side Admin Entry Guard with Backend Enforcement                                                  |
+| AD-051 | Client-Side REST Resource Controllers                                                                   |
+| AD-052 | URL-Driven Paginated Management Views                                                                   |
+| AD-053 | Metadata-Derived Overview                                                                               |
+| AD-054 | Conflict-Aware Administrative UI                                                                        |
+| AD-055 | Deterministic Security Transition UX                                                                    |
+| AD-056 | Explicit Database Lifecycle & Fail-Closed Startup                                                       |
+| AD-057 | Deterministic, Transactional & Drift-Detecting Baseline Seed                                            |
+| AD-058 | API-First Test Data with Isolated Offline Fixtures                                                      |
+| AD-059 | Offline Destructive Reset & Staged Baseline Restoration                                                 |
+| AD-060 | Generation-Bound Credentials & Stable Historical Subject Hashing                                        |
+| AD-061 | SQLite Snapshot Backup & Generation-Safe Restore                                                        |
+| AD-062 | Explicit Operational Context & Instance Identity                                                        |
+| AD-063 | Centralized Typed Server-Only Configuration                                                             |
+| AD-064 | Instance-Scoped Operational Data Bundle & Canonical Path Guarding                                       |
+| AD-065 | Environment-Scoped Secret Lifecycle & Master-Key Identity Validation                                    |
+| AD-066 | Host-Isolated Local Instances & External QA Configuration Contract                                      |
+| AD-067 | Ordered Fail-Closed Startup Configuration Validation                                                    |
+| AD-068 | Debian-Based Multi-Stage Standalone Container                                                           |
+| AD-069 | Externalized Instance-Scoped Persistent Data Volume                                                     |
+| AD-070 | One-Off Containerized Lifecycle Operations                                                              |
+| AD-071 | Ephemeral Per-Job CI SUT Provisioning                                                                   |
+| AD-072 | Source-Pinned Local Image Strategy for Independent QA                                                   |
+| AD-073 | Least-Privilege CI & Sanitized Failure Diagnostics                                                      |
 
 ## 12. Implementation readiness and phase boundaries
 
@@ -372,25 +373,28 @@ Working agreement: ChatGPT architect/reviewer, Codex implements only approved ch
 
 Consolidated from Phase 03 approved requirements, technical architecture and compatibility reports, revised conceptual model, logical database design, endpoint catalog, API contracts and corrections, business logic and corrections, authentication/RBAC/admin reports and corrections, lifecycle/environment/Docker reports and final reviews. Roadmap v1.1 and Part 7 final approval establish status. This English reference is a consolidation, not a verbatim translation of every report; detailed DTO examples and full error matrices in original approved reports remain supplementary evidence. If a detail is ambiguous or absent, recover the approved report or ask for clarification before implementation; do not invent a new contract. Update this baseline only after explicit approval of changes.
 
+### Phase 07 Part 4 Step 2.4 review note
+
+The Persisted Empty Guest Cart decision was implemented and functionally validated in Phase 07 Part 4 Step 2.4. Secure Bootstrap persists an empty Guest Cart before issuing its Guest Cart Credential; authorized Guest Cart Credentials therefore require a valid persisted Guest Cart, and Guest first-add uses that cart. The cumulative Step 2.4 result was 45/45 PASS, 0 FAIL, 0 BLOCKED. This result covers the executed scenarios only and is not evidence for unexecuted scenarios. Accepted coverage limitations were: no real-time expiry tests; cookie lifecycle validated with curl rather than a browser; Clear Cart validated with a single distinct product in the cart (multi-product cart clearing was not explicitly tested); and stale-version conflicts validated by sequential requests rather than true simultaneous concurrency.
 
 ## 13. Phase 04 Part 1 — validated platform and change record
 
 Closed 2026-11-13. Step 1 Compatibility Spike: 34 PASS, one accepted risk (CV31), one deferred validation (CV36 Linux/Docker). Step 2 Dependency Selection & Installation: CLOSED; exact versions installed, incremental diff reviewed, npm tree integrity verified. Step 3 Persistence Platform Validation: 12/12 PASS.
 
-| ID | Validation | Result |
-|---|---|---|
-| PV-01 | Node.js & npm Environment | PASS |
-| PV-02 | Installed Dependency Versions | PASS |
-| PV-03 | Dependency Tree Integrity | PASS |
-| PV-04 | better-sqlite3 Native Module Loading | PASS |
-| PV-05 | SQLite Runtime & Basic Operations | PASS |
-| PV-06 | Drizzle ORM Integration | PASS |
-| PV-07 | Drizzle Kit CLI Availability | PASS |
-| PV-08 | Argon2id Hashing & Verification | PASS |
-| PV-09 | TypeScript Compatibility | PASS |
-| PV-10 | Next.js Build Compatibility | PASS |
-| PV-11 | Application Startup & Smoke Test | PASS |
-| PV-12 | Final Repository Integrity | PASS |
+| ID    | Validation                           | Result |
+| ----- | ------------------------------------ | ------ |
+| PV-01 | Node.js & npm Environment            | PASS   |
+| PV-02 | Installed Dependency Versions        | PASS   |
+| PV-03 | Dependency Tree Integrity            | PASS   |
+| PV-04 | better-sqlite3 Native Module Loading | PASS   |
+| PV-05 | SQLite Runtime & Basic Operations    | PASS   |
+| PV-06 | Drizzle ORM Integration              | PASS   |
+| PV-07 | Drizzle Kit CLI Availability         | PASS   |
+| PV-08 | Argon2id Hashing & Verification      | PASS   |
+| PV-09 | TypeScript Compatibility             | PASS   |
+| PV-10 | Next.js Build Compatibility          | PASS   |
+| PV-11 | Application Startup & Smoke Test     | PASS   |
+| PV-12 | Final Repository Integrity           | PASS   |
 
 The isolated spike verified migration generation/application and repeat migration, native SQLite operations and Argon2id; the initial TypeScript probe was corrected to use argon2.HashOptions. The repository-local temporary probes verified native loading, SQLite CRUD, WAL, foreign key enforcement, commit/rollback, reopen persistence, integrity_check, Drizzle CRUD and transactions against raw SQLite, CLI version/help, Argon2id PHC parameters and independent salts, and TypeScript compilation. Temporary artifacts were removed. No permanent persistence code or database was created. The final production build and startup passed; the limited smoke covered home, product listing and product details. These checks do not prove future Next.js persistence integration, production security, or Linux compatibility.
 

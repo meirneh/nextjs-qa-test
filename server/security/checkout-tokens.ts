@@ -14,6 +14,7 @@ import {
   hmacSha256,
   verifyDatabaseSecurityGeneration,
 } from "./index.ts";
+import { getSecurityTtlMilliseconds } from "./security-policy.ts";
 
 const SUMMARY_PURPOSE = "shophub/cart-summary/v1";
 const CONFIRMATION_PURPOSE = "shophub/checkout-confirmation/v1";
@@ -94,9 +95,8 @@ function numericDate(nowMilliseconds: number): number {
 }
 
 function ttlSeconds(profile: SecurityProfile, purpose: TokenPurpose): number {
-  if (profile === "standard") return purpose === SUMMARY_PURPOSE ? 600 : 300;
-  if (profile === "qa-short-lived") return purpose === SUMMARY_PURPOSE ? 60 : 30;
-  throw new TypeError("An allowed checkout token security profile is required.");
+  const credential = purpose === SUMMARY_PURPOSE ? "summary" : "confirmation";
+  return getSecurityTtlMilliseconds(profile, credential) / 1000;
 }
 
 export function loadCheckoutTokenContext(): CheckoutTokenContext {

@@ -8,9 +8,11 @@ import type { ReadContext } from "../../database/repository-context.ts";
 import { ApplicationError } from "../../http/application-error.ts";
 import { pageResponse, paginationWindow } from "../../http/pagination.ts";
 import type { Page } from "../../http/pagination.ts";
-import { enforceSecurityBoundary, operationSecurity } from "../../http/security-boundary.ts";
+import { enforceAuthorizationBoundary, operationSecurity } from "../../http/security-boundary.ts";
 import { executeRetryableServiceTransaction } from "../../services/service-transaction.ts";
 import type { SafeTransactionRetryPolicy } from "../../services/service-transaction.ts";
+import { requireAdministratorSession } from "../identity/session.service.ts";
+import type { SessionActorContext } from "../identity/session.service.ts";
 import { findCategory } from "./category.repository.ts";
 import { toProductAdmin, toProductPublic } from "./product.dto.ts";
 import type { CreateProduct, ExpectedVersion, ProductAdmin, ProductPublic, UpdateProduct } from "./product.dto.ts";
@@ -60,13 +62,13 @@ function readProductPage(query: ProductListQuery): Page<CatalogProductRecord> {
 }
 
 export function listProducts(query: ProductListQuery): Page<ProductPublic> {
-  enforceSecurityBoundary(query.visibility === "ACTIVE" ? operationSecurity.public : operationSecurity.administrative);
+  enforceAuthorizationBoundary(query.visibility === "ACTIVE" ? operationSecurity.public : operationSecurity.administrative);
   const page = readProductPage(query);
   return { ...page, items: page.items.map(toProductPublic) };
 }
 
 export function getProduct(productId: string): ProductPublic {
-  enforceSecurityBoundary(operationSecurity.public);
+  enforceAuthorizationBoundary(operationSecurity.public);
   const id = validateProductId(productId);
   const record = requireProduct(createRepositoryReadContext(getDatabase()), id);
   if (record.archivedAt !== null) {
@@ -86,10 +88,14 @@ export function getProductAdmin(productId: string): ProductAdmin {
   return toProductAdmin(requireProduct(createRepositoryReadContext(getDatabase()), id));
 }
 
-export async function createProduct(input: CreateProduct): Promise<ProductAdmin> {
+export async function createProduct(
+  actor: SessionActorContext,
+  input: CreateProduct,
+): Promise<ProductAdmin> {
   const values = validateCreateProduct(input);
   const id = randomUUID();
   const record = await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     requireActiveCategory(context, values.categoryId);
     insertProduct(context, { id, ...values, at: Date.now() });
     return requireProduct(context, id);
@@ -97,10 +103,15 @@ export async function createProduct(input: CreateProduct): Promise<ProductAdmin>
   return toProductAdmin(record);
 }
 
-export async function updateProduct(productId: string, input: UpdateProduct): Promise<ProductAdmin> {
+export async function updateProduct(
+  actor: SessionActorContext,
+  productId: string,
+  input: UpdateProduct,
+): Promise<ProductAdmin> {
   const id = validateProductId(productId);
   const { expectedVersion, ...changes } = validateUpdateProduct(input);
   const record = await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     const current = requireProduct(context, id);
     requireVersion(current, expectedVersion);
     const categoryId = changes.categoryId ?? current.categoryId;
@@ -116,10 +127,15 @@ export async function updateProduct(productId: string, input: UpdateProduct): Pr
   return toProductAdmin(record);
 }
 
-export async function archiveProduct(productId: string, input: ExpectedVersion): Promise<ProductAdmin> {
+export async function archiveProduct(
+  actor: SessionActorContext,
+  productId: string,
+  input: ExpectedVersion,
+): Promise<ProductAdmin> {
   const id = validateProductId(productId);
   const { expectedVersion } = validateExpectedVersion(input);
   const record = await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     const current = requireProduct(context, id);
     requireVersion(current, expectedVersion);
     const result = archiveRecord(context, { id, expectedVersion }, Math.max(Date.now(), current.updatedAt));
@@ -129,10 +145,15 @@ export async function archiveProduct(productId: string, input: ExpectedVersion):
   return toProductAdmin(record);
 }
 
-export async function deleteProduct(productId: string, input: ExpectedVersion): Promise<void> {
+export async function deleteProduct(
+  actor: SessionActorContext,
+  productId: string,
+  input: ExpectedVersion,
+): Promise<void> {
   const id = validateProductId(productId);
   const { expectedVersion } = validateExpectedVersion(input);
   await executeRetryableServiceTransaction(getDatabase(), { behavior: "immediate" }, retryPolicy, (context) => {
+    requireAdministratorSession(context, actor);
     requireVersion(requireProduct(context, id), expectedVersion);
     const references = getProductReferences(context, id);
     if (references.hasCartItems || references.hasOrderItems) {
