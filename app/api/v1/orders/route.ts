@@ -15,6 +15,7 @@ import { readSecurityCookie } from "@/server/security/cookies.ts";
 import { SessionInfrastructureError, resolveSession } from "@/server/modules/identity/session.service.ts";
 import { GuestCredentialInfrastructureError } from "@/server/security/guest-credentials.ts";
 import { systemSecurityClock } from "@/server/security/clock.ts";
+import { guestOrderCookieHeaders } from "@/server/security/guest-order-cookies.ts";
 import { checkout } from "@/server/modules/orders/checkout.service.ts";
 import type { CheckoutActorContext } from "@/server/modules/orders/checkout.service.ts";
 import { validateCheckoutKey } from "@/server/modules/orders/checkout.validation.ts";
@@ -121,9 +122,28 @@ export async function POST(request: Request): Promise<Response> {
       idempotencyKey,
     );
     const location = `/api/v1/orders/${encodeURIComponent(result.result.orderId)}`;
-    const headers = { "Idempotency-Replayed": String(result.replayed) };
+    const headers = new Headers({ "Idempotency-Replayed": String(result.replayed) });
+    if (result.guestOrderAccess !== undefined) {
+      let security: ReturnType<typeof loadGuestCredentialContext>;
+      try {
+        security = loadGuestCredentialContext();
+      } catch (error) {
+        if (error instanceof GuestCredentialInfrastructureError) {
+          throw securityUnavailable("Guest credential security infrastructure is unavailable.");
+        }
+        throw error;
+      }
+      for (const cookie of await guestOrderCookieHeaders(
+        request,
+        getRuntimeConfig().general,
+        security,
+        result.guestOrderAccess,
+        systemSecurityClock.now(),
+      )) headers.append("Set-Cookie", cookie);
+    }
     if (result.replayed) {
-      return jsonResponse(context, result.result, { headers: { ...headers, Location: location } });
+      headers.set("Location", location);
+      return jsonResponse(context, result.result, { headers });
     }
     return jsonResponse(context, result.result, { status: 201, location, headers });
   } catch (error) {

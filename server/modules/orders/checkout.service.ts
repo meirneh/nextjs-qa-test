@@ -89,6 +89,33 @@ function result(record: CheckoutRecord): CheckoutResult {
 
 type SubjectHashes = Readonly<{ account: string | undefined; guest: string | undefined }>;
 
+export type CheckoutGuestOrderAccess = Readonly<{
+  orderId: string;
+  guestId: string;
+  guestAccessExpiresAt: number;
+  guestIdentityExpiresAt: number;
+}>;
+
+function replayGuestOrderAccess(
+  record: CheckoutRecord,
+  actor: CheckoutActorContext,
+  now: number,
+): CheckoutGuestOrderAccess | undefined {
+  if (
+    record.userId !== null ||
+    record.guestAccessExpiresAt === null ||
+    record.guestAccessExpiresAt <= now ||
+    actor.guest.kind !== "VALID" ||
+    actor.guest.expiresAt <= now
+  ) return undefined;
+  return {
+    orderId: record.id,
+    guestId: actor.guest.guestId,
+    guestAccessExpiresAt: record.guestAccessExpiresAt,
+    guestIdentityExpiresAt: actor.guest.expiresAt,
+  };
+}
+
 function replay(context: ReadContext, record: CheckoutRecord, actor: CheckoutActorContext, hashes: SubjectHashes, hash: string, now: number): CheckoutResult {
   checkSession(context, actor, now);
   let subject: string | undefined;
@@ -115,7 +142,11 @@ function newActor(context: ReadContext, actor: CheckoutActorContext, now: number
   return { cartActor: actor.guest.cartActor, subject: `v1:guest:${actor.guest.guestId}`, userId: null };
 }
 
-export async function checkout(actor: CheckoutActorContext, input: unknown, keyInput: unknown): Promise<Readonly<{ result: CheckoutResult; replayed: boolean }>> {
+export async function checkout(actor: CheckoutActorContext, input: unknown, keyInput: unknown): Promise<Readonly<{
+  result: CheckoutResult;
+  replayed: boolean;
+  guestOrderAccess?: CheckoutGuestOrderAccess;
+}>> {
   const values = validateCheckoutRequest(input);
   const key = validateCheckoutKey(keyInput);
   const hash = fingerprint(values);
@@ -126,7 +157,10 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
   const database = getDatabase();
   const read = () => createRepositoryReadContext(database);
   const existing = findCheckoutByKey(read(), key);
-  if (existing !== undefined) return { result: replay(read(), existing, actor, hashes, hash, systemSecurityClock.now()), replayed: true };
+  if (existing !== undefined) {
+    const now = systemSecurityClock.now();
+    return { result: replay(read(), existing, actor, hashes, hash, now), replayed: true, guestOrderAccess: replayGuestOrderAccess(existing, actor, now) };
+  }
   const selected = newActor(read(), actor, systemSecurityClock.now());
   let security: ReturnType<typeof loadCheckoutTokenContext>;
   let verified: Awaited<ReturnType<typeof verifyCheckoutConfirmationToken>>;
@@ -135,7 +169,10 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
     verified = await verifyCheckoutConfirmationToken(security, selected.cartActor, values.confirmationToken, systemSecurityClock.now());
   } catch (error) {
     const raced = findCheckoutByKey(read(), key);
-    if (raced !== undefined) return { result: replay(read(), raced, actor, hashes, hash, systemSecurityClock.now()), replayed: true };
+    if (raced !== undefined) {
+      const now = systemSecurityClock.now();
+      return { result: replay(read(), raced, actor, hashes, hash, now), replayed: true, guestOrderAccess: replayGuestOrderAccess(raced, actor, now) };
+    }
     if (error instanceof CheckoutTokenExpiredError) throw conflict("CONFIRMATION_EXPIRED", "The checkout confirmation has expired.");
     if (error instanceof CheckoutTokenInvalidError) throw conflict("CONFIRMATION_STALE", "The checkout confirmation is invalid or stale.");
     if (error instanceof CheckoutTokenInfrastructureError) throw failure(503, "SERVICE_UNAVAILABLE", "Checkout security is temporarily unavailable.");
@@ -151,7 +188,7 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
       insertingOrder = false;
       const now = systemSecurityClock.now();
       const previous = findCheckoutByKey(context, key);
-      if (previous !== undefined) return { result: replay(context, previous, actor, hashes, hash, now), replayed: true };
+      if (previous !== undefined) return { result: replay(context, previous, actor, hashes, hash, now), replayed: true, guestOrderAccess: replayGuestOrderAccess(previous, actor, now) };
       const currentActor = newActor(context, actor, now);
       if (currentActor.subject !== selected.subject) throw unauthenticated();
       if (verified.expiresAt * 1000 <= now) throw conflict("CONFIRMATION_EXPIRED", "The checkout confirmation has expired.");
@@ -196,13 +233,27 @@ export async function checkout(actor: CheckoutActorContext, input: unknown, keyI
       }
       const persisted = findCheckoutByKey(context, key);
       if (persisted === undefined) throw new Error("Checkout record is missing after insertion.");
-      return { result: result(persisted), replayed: false };
+      return {
+        result: result(persisted),
+        replayed: false,
+        guestOrderAccess: currentActor.userId === null && actor.guest.kind === "VALID" && persisted.guestAccessExpiresAt !== null
+          ? {
+              orderId: persisted.id,
+              guestId: actor.guest.guestId,
+              guestAccessExpiresAt: persisted.guestAccessExpiresAt,
+              guestIdentityExpiresAt: actor.guest.expiresAt,
+            }
+          : undefined,
+      };
     });
   } catch (error) {
     const classification = classifyPersistenceError(error);
     if (insertingOrder && classification.kind === "SQLITE_CONSTRAINT" && classification.code === "SQLITE_CONSTRAINT_UNIQUE") {
       const raced = findCheckoutByKey(read(), key);
-      if (raced !== undefined) return { result: replay(read(), raced, actor, hashes, hash, systemSecurityClock.now()), replayed: true };
+      if (raced !== undefined) {
+        const now = systemSecurityClock.now();
+        return { result: replay(read(), raced, actor, hashes, hash, now), replayed: true, guestOrderAccess: replayGuestOrderAccess(raced, actor, now) };
+      }
     }
     throw error;
   }

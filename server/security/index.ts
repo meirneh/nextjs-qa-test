@@ -60,7 +60,10 @@ export {
   issueGuestIdentityCredential,
   resolveGuestIdentityCredential,
   issueGuestCartCredential,
+  issueGuestOrderCredential,
   hashGuestCartCredential,
+  hashGuestOrderSubject,
+  resolveGuestOrderCredential,
   verifyGuestCartCredentialHash,
   isGuestCartCredential,
   GuestCredentialInfrastructureError,
@@ -70,6 +73,8 @@ export type {
   GuestIdentityCredential,
   GuestIdentityResolution,
   GuestCartCredential,
+  GuestOrderCredential,
+  GuestOrderCredentialResolution,
 } from "./guest-credentials.ts";
 export {
   loadPendingMergeCredentialContext,
