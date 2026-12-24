@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCart, type CartItem } from "@/context/CartContext";
+import { useCart, type CartItem, type PendingCartMerge } from "@/context/CartContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,97 @@ function summaryIssueMessage(code: string) {
   }
 }
 
+function PendingMergePanel({
+  pendingMerge,
+  pendingMergeStatus,
+  pendingMergeLoading,
+  pendingMergeError,
+  pendingMergeMutating,
+  cartMutating,
+  refreshCart,
+  refreshPendingMerge,
+  updatePendingMergeQuantity,
+  removePendingMergeItem,
+  clearPendingMerge,
+  retryPendingMerge,
+}: {
+  pendingMerge: PendingCartMerge | undefined;
+  pendingMergeStatus: "NOT_APPLICABLE" | "INITIALIZING" | "SYNCHRONIZING" | "NONE" | "PENDING" | "UNAVAILABLE";
+  pendingMergeLoading: boolean;
+  pendingMergeError: unknown;
+  pendingMergeMutating: boolean;
+  cartMutating: boolean;
+  refreshCart: () => Promise<unknown>;
+  refreshPendingMerge: () => Promise<PendingCartMerge | undefined>;
+  updatePendingMergeQuantity: (productId: string, quantity: number) => Promise<boolean>;
+  removePendingMergeItem: (productId: string) => Promise<boolean>;
+  clearPendingMerge: () => Promise<boolean>;
+  retryPendingMerge: () => Promise<boolean>;
+}) {
+  if (pendingMergeStatus === "NONE" || pendingMergeStatus === "NOT_APPLICABLE") return null;
+
+  if ((pendingMergeLoading || pendingMergeStatus === "INITIALIZING" || pendingMergeStatus === "SYNCHRONIZING") && pendingMerge?.status !== "PENDING") {
+    return <section className="mb-8 rounded-md border p-4" data-testid="pending-merge-loading"><p className="text-sm text-muted-foreground" role="status">Checking for pending cart products...</p></section>;
+  }
+
+  if ((pendingMergeError !== undefined || pendingMergeStatus === "UNAVAILABLE") && pendingMerge?.status !== "PENDING") {
+    return (
+      <section className="mb-8 rounded-md border border-destructive p-4" data-testid="pending-merge-error">
+        <p className="text-sm text-destructive" role="alert">Unable to confirm the pending cart merge.</p>
+        <Button className="mt-3" variant="outline" onClick={() => { void refreshPendingMerge(); void refreshCart(); }} disabled={pendingMergeLoading || cartMutating} data-testid="pending-merge-retry-read">Try Again</Button>
+      </section>
+    );
+  }
+
+  if (pendingMerge?.status !== "PENDING") return null;
+
+  const pendingItems = pendingMerge.source.items;
+  const productName = (productId: string) => pendingItems.find((item) => item.product.id === productId)?.product.name ?? productId;
+
+  return (
+    <section className="mb-8 rounded-md border border-amber-500 p-4" data-testid="pending-merge-section">
+      <h2 className="text-xl font-bold">Products waiting to be merged</h2>
+      <p className="mt-2 text-sm text-muted-foreground">These guest-cart products are not part of your confirmed account cart yet.</p>
+      {pendingMergeError !== undefined && <p className="mt-3 text-sm text-destructive" role="alert" data-testid="pending-merge-operation-error">Unable to update the pending cart merge.</p>}
+      <div className="mt-4 space-y-3">
+        {pendingItems.map((item) => (
+          <div key={item.product.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3" data-testid={`pending-merge-item-${item.product.id}`}>
+            <div>
+              <p className="font-medium">{item.product.name}</p>
+              <p className="text-sm text-muted-foreground">Pending quantity: {item.quantity}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="icon" onClick={() => void updatePendingMergeQuantity(item.product.id, Math.max(0, item.quantity - 1))} disabled={pendingMergeMutating || cartMutating} data-testid={`pending-merge-decrease-${item.product.id}`}><Minus className="h-3 w-3" /></Button>
+              <Input type="number" min="0" max={Math.max(0, item.quantity - 1)} value={item.quantity} onChange={(event) => {
+                const quantity = Number(event.target.value);
+                if (Number.isInteger(quantity) && quantity >= 0 && quantity < item.quantity) {
+                  void updatePendingMergeQuantity(item.product.id, quantity);
+                }
+              }} disabled={pendingMergeMutating || cartMutating} className="w-16 text-center" aria-label={`Pending quantity for ${item.product.name}`} data-testid={`pending-merge-quantity-${item.product.id}`} />
+              <Button variant="ghost" size="icon" onClick={() => void removePendingMergeItem(item.product.id)} disabled={pendingMergeMutating || cartMutating} data-testid={`pending-merge-remove-${item.product.id}`}><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {pendingMerge.conflicts.length > 0 && (
+        <div className="mt-4 space-y-1 text-sm text-destructive" data-testid="pending-merge-conflicts">
+          <p className="font-medium">Resolve these quantity conflicts before merging:</p>
+          {pendingMerge.conflicts.map((conflict) => (
+            <p key={conflict.productId} data-testid={`pending-merge-conflict-${conflict.productId}`}>
+              {productName(conflict.productId)}: {conflict.combinedQuantity} requested, maximum {conflict.maximumQuantity}.
+            </p>
+          ))}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Button variant="outline" onClick={() => void clearPendingMerge()} disabled={pendingMergeMutating || cartMutating} data-testid="pending-merge-clear">Remove all pending products</Button>
+        <Button onClick={() => void retryPendingMerge()} disabled={pendingMergeMutating || cartMutating} data-testid="pending-merge-retry">Retry merge</Button>
+      </div>
+      {pendingMergeMutating && <p className="mt-3 text-sm text-muted-foreground" role="status" data-testid="pending-merge-mutating">Updating pending merge...</p>}
+    </section>
+  );
+}
+
 export default function CartPage() {
   const {
     cart,
@@ -39,6 +130,12 @@ export default function CartPage() {
     isLoading,
     isMutating,
     cartAvailable,
+    summaryLoading,
+    pendingMerge,
+    pendingMergeStatus,
+    pendingMergeLoading,
+    pendingMergeError,
+    pendingMergeMutating,
     cartError,
     summaryError,
     mutationError,
@@ -47,9 +144,33 @@ export default function CartPage() {
     removeFromCart,
     updateQuantity,
     clearCart,
+    refreshPendingMerge,
+    updatePendingMergeQuantity,
+    removePendingMergeItem,
+    clearPendingMerge,
+    retryPendingMerge,
   } = useCart();
 
   const mutationDisabled = !cartAvailable || isLoading || isMutating;
+  const pendingMergeBlocksCheckout = pendingMergeLoading
+    || pendingMergeMutating
+    || (pendingMergeStatus !== "NOT_APPLICABLE" && pendingMergeStatus !== "NONE");
+  const pendingMergePanel = (
+    <PendingMergePanel
+      pendingMerge={pendingMerge}
+      pendingMergeStatus={pendingMergeStatus}
+      pendingMergeLoading={pendingMergeLoading}
+      pendingMergeError={pendingMergeError}
+      pendingMergeMutating={pendingMergeMutating}
+      cartMutating={isMutating}
+      refreshCart={refreshCart}
+      refreshPendingMerge={refreshPendingMerge}
+      updatePendingMergeQuantity={updatePendingMergeQuantity}
+      removePendingMergeItem={removePendingMergeItem}
+      clearPendingMerge={clearPendingMerge}
+      retryPendingMerge={retryPendingMerge}
+    />
+  );
 
   if (isLoading && cart === undefined) {
     return <div className="container mx-auto px-4 py-16 text-center" data-testid="cart-loading">Loading cart...</div>;
@@ -60,6 +181,7 @@ export default function CartPage() {
       <div className="container mx-auto px-4 py-16 text-center" data-testid="cart-unavailable">
         <p className="text-destructive text-lg mb-6">Unable to confirm the cart.</p>
         <Button onClick={() => void refreshCart()} disabled={isLoading} data-testid="refresh-cart">Try Again</Button>
+        <div className="mt-8 text-left">{pendingMergePanel}</div>
       </div>
     );
   }
@@ -67,6 +189,7 @@ export default function CartPage() {
   if (cartAvailable && cart?.items.length === 0) {
     return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
+        {pendingMergePanel}
         <div className="text-center max-w-md mx-auto" data-testid="empty-cart">
           <ShoppingBag className="mx-auto h-20 w-20 text-muted-foreground mb-6" />
           <h1 className="text-3xl md:text-4xl font-bold mb-3">Your Cart is Empty</h1>
@@ -79,7 +202,7 @@ export default function CartPage() {
 
   const items = cart?.items ?? [];
   const totals = summary?.totals;
-  const checkoutEnabled = !mutationDisabled && Boolean(summary?.totals) && summary?.checkoutEligible === true;
+  const checkoutEnabled = !mutationDisabled && !pendingMergeBlocksCheckout && Boolean(summary?.totals) && summary?.checkoutEligible === true;
   const summaryIssues = (summary?.issues ?? []).filter((issue) => {
     if (issue.productId === null) return true;
     const item = items.find((cartItem) => cartItem.product.id === issue.productId);
@@ -89,6 +212,7 @@ export default function CartPage() {
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
       <h1 className="text-4xl md:text-5xl font-bold mb-8 md:mb-10" data-testid="cart-title">Shopping Cart</h1>
+      {pendingMergePanel}
 
       {!cartAvailable && (
         <div className="mb-6 rounded-md border border-destructive p-4 text-sm" data-testid="cart-unavailable">
@@ -144,7 +268,9 @@ export default function CartPage() {
           <Card className="sticky top-24">
             <CardContent className="p-6">
               <h2 className="text-xl font-bold mb-4">Order Summary</h2>
-              {summaryError || !summary ? (
+              {summaryLoading ? (
+                <p className="text-sm text-muted-foreground" role="status" data-testid="summary-loading">Loading cart summary...</p>
+              ) : summaryError || !summary ? (
                 <p className="text-sm text-destructive" data-testid="summary-unavailable">Cart summary unavailable.</p>
               ) : totals ? (
                 <div className="space-y-2 mb-4">

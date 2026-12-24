@@ -138,7 +138,18 @@ function requireOrderId(result: CheckoutResult): string {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, summary, isLoading, isMutating, cartAvailable, mutationError, refreshCart } = useCart();
+  const {
+    cart,
+    summary,
+    isLoading,
+    isMutating,
+    cartAvailable,
+    pendingMergeStatus,
+    pendingMergeLoading,
+    pendingMergeMutating,
+    mutationError,
+    refreshCart,
+  } = useCart();
   const items = cart?.items ?? [];
   const [errors, setErrors] = useState<Partial<Record<keyof CheckoutFormFields, string>>>({});
   const [checkoutError, setCheckoutError] = useState<string>();
@@ -146,6 +157,19 @@ export default function CheckoutPage() {
   const [paymentScenario, setPaymentScenario] = useState<PaymentScenario>("APPROVED");
   const pendingAttemptRef = useRef<PendingCheckoutAttempt | undefined>(undefined);
   const submissionInFlightRef = useRef(false);
+
+  const pendingMergeBlocksCheckout = pendingMergeLoading
+    || pendingMergeMutating
+    || (pendingMergeStatus !== "NOT_APPLICABLE" && pendingMergeStatus !== "NONE");
+  const pendingMergeCheckoutMessage = pendingMergeLoading
+    || pendingMergeStatus === "INITIALIZING"
+    || pendingMergeStatus === "SYNCHRONIZING"
+    ? "Checkout is unavailable while the pending cart merge is being confirmed."
+    : pendingMergeStatus === "PENDING"
+      ? "Resolve the pending cart merge before checking out."
+      : pendingMergeStatus === "UNAVAILABLE"
+        ? "Checkout is unavailable because the pending cart merge could not be confirmed."
+        : undefined;
 
   const [formData, setFormData] = useState<CheckoutFormFields>({
     firstName: "",
@@ -232,6 +256,7 @@ export default function CheckoutPage() {
       isLoading ||
       isMutating ||
       !cartAvailable ||
+      pendingMergeBlocksCheckout ||
       items.length === 0 ||
       !summary?.totals ||
       !summary.checkoutEligible ||
@@ -355,7 +380,12 @@ export default function CheckoutPage() {
   const canRecoverPendingAttempt =
     (submissionState === "uncertain" || submissionState === "submitting") &&
     Boolean(pendingAttemptRef.current?.request);
-  const checkoutUnavailable = !cartAvailable || items.length === 0 || !summary?.totals || !summary.checkoutEligible || !summary.summaryToken;
+  const checkoutUnavailable = !cartAvailable
+    || pendingMergeBlocksCheckout
+    || items.length === 0
+    || !summary?.totals
+    || !summary.checkoutEligible
+    || !summary.summaryToken;
 
   if (canRecoverPendingAttempt) {
     return (
@@ -372,6 +402,22 @@ export default function CheckoutPage() {
     );
   }
 
+  if (submissionState === "submitting") {
+    return (
+      <div className="container mx-auto px-4 py-16 text-center" role="status">
+        Processing your order...
+      </div>
+    );
+  }
+
+  if (submissionState === "completed") {
+    return (
+      <div className="container mx-auto px-4 py-16 text-center" role="status">
+        Redirecting to order confirmation...
+      </div>
+    );
+  }
+
   if (isLoading) {
     return <div className="container mx-auto px-4 py-16 text-center" data-testid="checkout-loading">Loading cart...</div>;
   }
@@ -379,7 +425,7 @@ export default function CheckoutPage() {
   if (checkoutUnavailable) {
     return (
       <div className="container mx-auto px-4 py-16 text-center" data-testid="checkout-unavailable">
-        <p className="text-destructive text-lg mb-6">Checkout is unavailable until the cart is confirmed and eligible.</p>
+        <p className="text-destructive text-lg mb-6">{pendingMergeCheckoutMessage ?? "Checkout is unavailable until the cart is confirmed and eligible."}</p>
         <Link href="/cart"><Button>Back to Cart</Button></Link>
       </div>
     );
@@ -573,7 +619,7 @@ export default function CheckoutPage() {
                 <p className="text-sm text-muted-foreground" data-testid="payment-info">
                   ShopHub uses simulated payments. No real payment will be processed.
                 </p>
-                <fieldset className="space-y-3" disabled={submissionState === "submitting"}>
+                <fieldset className="space-y-3">
                   <legend className="text-sm font-medium">Payment scenario</legend>
                   <label className="flex items-center gap-2" htmlFor="payment-approved">
                     <input
@@ -643,7 +689,7 @@ export default function CheckoutPage() {
                   type="submit"
                   size="lg"
                   className="w-full"
-                  disabled={isLoading || isMutating || !cartAvailable || items.length === 0 || !summary?.totals || !summary.checkoutEligible || !summary.summaryToken || submissionState === "submitting" || submissionState === "completed"}
+                  disabled={isLoading || isMutating || !cartAvailable || pendingMergeBlocksCheckout || items.length === 0 || !summary?.totals || !summary.checkoutEligible || !summary.summaryToken}
                   data-testid="place-order-button"
                 >
                   {submissionState === "uncertain" ? "Retry Order Request" : "Place Order"}

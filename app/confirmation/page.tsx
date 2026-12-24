@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/api-client/client";
 import { NetworkError, RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
+import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle, Info, XCircle } from "lucide-react";
@@ -85,24 +86,42 @@ function formatStatus(status: string): string {
 }
 
 function OrderConfirmation({ orderId }: { orderId: string }) {
+  const { status, identityRevision } = useAuth();
   const [order, setOrder] = useState<Order>();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const [resultKey, setResultKey] = useState<{ orderId: string; identityRevision: number }>();
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
+    const requestIdentityRevision = identityRevision;
+    const identityReady = status === "GUEST" || status === "AUTHENTICATED";
+
+    setOrder(undefined);
+    setError(undefined);
+    setResultKey(undefined);
+    setIsLoading(identityReady);
+
+    if (!identityReady) {
+      return () => {
+        active = false;
+        controller.abort();
+      };
+    }
 
     apiClient.request<Order>(`/orders/${encodeURIComponent(orderId)}`, {
       signal: controller.signal,
     }).then((nextOrder) => {
       if (!controller.signal.aborted && active) {
         setOrder(nextOrder);
+        setResultKey({ orderId, identityRevision: requestIdentityRevision });
         setIsLoading(false);
       }
     }).catch((requestError) => {
       if (controller.signal.aborted || !active || requestError instanceof RequestAbortedError) return;
       setError(requestErrorMessage(requestError));
+      setResultKey({ orderId, identityRevision: requestIdentityRevision });
       setIsLoading(false);
     });
 
@@ -110,17 +129,23 @@ function OrderConfirmation({ orderId }: { orderId: string }) {
       active = false;
       controller.abort();
     };
-  }, [orderId]);
+  }, [identityRevision, orderId, status]);
 
-  if (isLoading) return <LoadingState />;
-  if (error || !order) return <ErrorState message={error ?? "Unable to load the order."} />;
+  const resultIsCurrent = resultKey?.orderId === orderId && resultKey.identityRevision === identityRevision;
+  const activeOrder = resultIsCurrent ? order : undefined;
+  const activeError = resultIsCurrent ? error : undefined;
+  const identityReady = status === "GUEST" || status === "AUTHENTICATED";
+  const activeIsLoading = status === "INITIALIZING" || (identityReady && (!resultIsCurrent || isLoading));
 
-  const paymentFailed = order.status === "PAYMENT_FAILED" && order.payment.result === "REJECTED";
-  const isConfirmed = order.status === "CONFIRMED" && order.payment.result === "APPROVED";
+  if (activeIsLoading) return <LoadingState />;
+  if (activeError || !activeOrder) return <ErrorState message={activeError ?? "Unable to load the order."} />;
+
+  const paymentFailed = activeOrder.status === "PAYMENT_FAILED" && activeOrder.payment.result === "REJECTED";
+  const isConfirmed = activeOrder.status === "CONFIRMED" && activeOrder.payment.result === "APPROVED";
   const StatusIcon = isConfirmed ? CheckCircle : paymentFailed ? XCircle : Info;
   const statusIconTestId = isConfirmed ? "success-icon" : paymentFailed ? "payment-failed-icon" : "order-status-icon";
   const statusIconClassName = isConfirmed ? "text-green-600" : paymentFailed ? "text-destructive" : "text-muted-foreground";
-  const title = paymentFailed ? "Payment Failed" : isConfirmed ? "Order Confirmed" : `Order ${formatStatus(order.status)}`;
+  const title = paymentFailed ? "Payment Failed" : isConfirmed ? "Order Confirmed" : `Order ${formatStatus(activeOrder.status)}`;
   const description = paymentFailed
     ? "The simulated payment was rejected. The order was recorded and you can return to your cart."
     : isConfirmed
@@ -144,7 +169,7 @@ function OrderConfirmation({ orderId }: { orderId: string }) {
             <div className="mb-8 p-6 bg-muted rounded-lg border-2 border-primary/20">
               <p className="text-sm text-muted-foreground mb-2">Your Order Number</p>
               <p className="text-3xl md:text-4xl font-bold font-mono text-primary" data-testid="order-number">
-                {order.orderNumber}
+                {activeOrder.orderNumber}
               </p>
             </div>
 
@@ -152,23 +177,23 @@ function OrderConfirmation({ orderId }: { orderId: string }) {
               <h2 className="font-semibold text-lg">Order Details</h2>
               <p className="flex justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">Order Status</span>
-                <span data-testid="order-status">{formatStatus(order.status)}</span>
+                <span data-testid="order-status">{formatStatus(activeOrder.status)}</span>
               </p>
               <p className="flex justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">Payment Result</span>
-                <span data-testid="payment-result">{order.payment.result}</span>
+                <span data-testid="payment-result">{activeOrder.payment.result}</span>
               </p>
               <p className="flex justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">Payment Reference</span>
-                <span data-testid="payment-reference">{order.payment.reference}</span>
+                <span data-testid="payment-reference">{activeOrder.payment.reference}</span>
               </p>
               <p className="flex justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">Order Total</span>
-                <span data-testid="order-total">{formatMoney(order.totals.totalMinor, order.totals.currency)}</span>
+                <span data-testid="order-total">{formatMoney(activeOrder.totals.totalMinor, activeOrder.totals.currency)}</span>
               </p>
               <p className="flex justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">Created</span>
-                <span data-testid="creation-date">{new Date(order.createdAt).toLocaleString("en-US")}</span>
+                <span data-testid="creation-date">{new Date(activeOrder.createdAt).toLocaleString("en-US")}</span>
               </p>
             </div>
 
