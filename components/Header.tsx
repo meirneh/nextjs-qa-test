@@ -96,6 +96,13 @@ export function Header() {
                 Products
               </Button>
             </Link>
+            {status === "AUTHENTICATED" && user?.role === "CUSTOMER" && (
+              <Link href="/account">
+                <Button variant="ghost" data-testid="header-account-link">
+                  My Account
+                </Button>
+              </Link>
+            )}
           </nav>
         </div>
         <div className="flex items-center gap-4">
