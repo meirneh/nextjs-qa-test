@@ -19,6 +19,7 @@ export function proxy(request: NextRequest): NextResponse {
   }
 
   const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-shophub-path", `${request.nextUrl.pathname}${request.nextUrl.search}`);
   requestHeaders.delete("x-nonce");
   requestHeaders.delete("content-security-policy");
   requestHeaders.delete("content-security-policy-report-only");

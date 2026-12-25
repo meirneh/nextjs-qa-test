@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { apiClient } from "@/lib/api-client/client";
 import { RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
-import { AdminAccessUnavailable } from "@/app/admin/_components/AdminAccessUnavailable";
+import { useAdminAuthorization } from "@/app/admin/_components/AdminAuthorizationRecovery";
 import { ConfirmationDialog } from "@/app/admin/_components/ConfirmationDialog";
 
 type OrderStatus = "CONFIRMED" | "PAYMENT_FAILED" | "COMPLETED" | "CANCELLED";
@@ -57,7 +57,7 @@ function OrderDetailsContent() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
+  const { reportAuthorizationError } = useAdminAuthorization();
   const [success, setSuccess] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -80,13 +80,13 @@ function OrderDetailsContent() {
       .catch((reason) => {
         if (!active || controller.signal.aborted || reason instanceof RequestAbortedError) return;
         const code = accessCode(reason);
-        if (code) setAccessError(code);
+        if (code) { reportAuthorizationError(reason); setError(errorText(reason)); }
         else if (reason instanceof RestApiError && reason.status === 404) setNotFound(true);
         else { setError(errorText(reason)); setNeedsReload(true); }
       })
       .finally(() => { if (active && !controller.signal.aborted) setLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [orderId]);
+  }, [orderId, reportAuthorizationError]);
 
   useEffect(() => loadOrder(), [loadOrder]);
   useEffect(() => () => { readControllerRef.current?.abort(); }, []);
@@ -94,7 +94,7 @@ function OrderDetailsContent() {
   function handleAccessFailure(reason: unknown): boolean {
     const code = accessCode(reason);
     if (!code) return false;
-    readControllerRef.current?.abort(); setAccessError(code); setDialog(null); setDialogError(null); return true;
+    reportAuthorizationError(reason); readControllerRef.current?.abort(); setDialog(null); setDialogError(null); return true;
   }
 
   async function confirmAction() {
@@ -109,7 +109,6 @@ function OrderDetailsContent() {
     } finally { mutationLockRef.current = false; setBusy(false); }
   }
 
-  if (accessError) return <main><AdminAccessUnavailable code={accessError} /></main>;
   if (loading) return <main><p role="status">Loading order...</p></main>;
   if (notFound) return <main><p role="alert">Order not found.</p><Link className="mt-4 inline-flex underline" href="/admin/orders">Back to Orders List</Link></main>;
   if (error && !order) return <main><p role="alert" className="text-sm text-destructive"><span data-testid="admin-error-code">{error}</span></p><button type="button" className="mt-4 rounded-md border px-4 py-2 text-sm" onClick={loadOrder}>Reload Order</button><Link className="ml-3 inline-flex underline" href="/admin/orders">Back to Orders List</Link></main>;

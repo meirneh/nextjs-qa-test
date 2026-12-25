@@ -21,7 +21,12 @@ export function Header() {
   const handledRecoveryRevision = useRef(recoveryCompletedRevision);
 
   useEffect(() => {
-    if (recoveryCompletedRevision <= handledRecoveryRevision.current || status !== "GUEST") return;
+    if (
+      pathname === "/admin"
+      || pathname.startsWith("/admin/")
+      || recoveryCompletedRevision <= handledRecoveryRevision.current
+      || status !== "GUEST"
+    ) return;
     handledRecoveryRevision.current = recoveryCompletedRevision;
     const currentUrl = new URL(window.location.href);
     const returnTo = pathname === "/login" || pathname === "/register"

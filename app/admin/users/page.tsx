@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client/client";
 import { RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
-import { AdminAccessUnavailable } from "@/app/admin/_components/AdminAccessUnavailable";
+import { useAdminAuthorization } from "@/app/admin/_components/AdminAuthorizationRecovery";
 import { PaginationControls } from "@/app/admin/_components/PaginationControls";
 
 type UserRole = "CUSTOMER" | "ADMIN";
@@ -84,7 +84,7 @@ function UsersContent() {
   const searchKey = searchParams.toString();
   const [result, setResult] = useState<UserPage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
+  const { reportAuthorizationError } = useAdminAuthorization();
   const [reloadToken, setReloadToken] = useState(0);
 
   const filters = useMemo(() => {
@@ -131,11 +131,11 @@ function UsersContent() {
       .catch((reason) => {
         if (!active || controller.signal.aborted || reason instanceof RequestAbortedError) return;
         const code = accessCode(reason);
-        if (code) setAccessError(code);
+        if (code) { reportAuthorizationError(reason); setError(errorText(reason)); }
         else setError(errorText(reason));
       });
     return () => { active = false; controller.abort(); };
-  }, [filters, reloadToken]);
+  }, [filters, reloadToken, reportAuthorizationError]);
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,7 +150,6 @@ function UsersContent() {
     router.push(`${pathname}?${next.toString()}`);
   }
 
-  if (accessError) return <main><AdminAccessUnavailable code={accessError} /></main>;
 
   return (
     <main aria-labelledby="admin-users-title">

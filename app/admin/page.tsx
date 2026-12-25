@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiClient } from "@/lib/api-client/client";
 import { RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
+import { useAdminAuthorization } from "@/app/admin/_components/AdminAuthorizationRecovery";
 
 type PageResponse = Readonly<{
   pagination: Readonly<{
@@ -100,7 +101,7 @@ export default function AdminOverview() {
   const [states, setStates] = useState<Record<string, IndicatorState>>(() =>
     Object.fromEntries(indicators.map((indicator) => [indicator.id, initialState])),
   );
-  const [accessErrorCode, setAccessErrorCode] = useState<string | null>(null);
+  const { reportAuthorizationError } = useAdminAuthorization();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,9 +122,7 @@ export default function AdminOverview() {
             error instanceof RestApiError &&
             (error.status === 401 || error.status === 403)
           ) {
-            setAccessErrorCode(errorCode(error));
-            setStates(Object.fromEntries(indicators.map((item) => [item.id, initialState])));
-            controller.abort();
+            reportAuthorizationError(error);
           }
           throw error;
         }
@@ -157,30 +156,7 @@ export default function AdminOverview() {
       active = false;
       controller.abort();
     };
-  }, []);
-
-  if (accessErrorCode !== null) {
-    return (
-      <main data-testid="admin-access-unavailable" aria-labelledby="admin-access-title">
-        <Card>
-          <CardHeader>
-            <CardTitle id="admin-access-title">Admin access is unavailable</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              ShopHub could not confirm the required administrative access.
-            </p>
-            <p className="mt-2 text-sm text-destructive" role="alert">
-              Error code: <span data-testid="admin-error-code">{accessErrorCode}</span>
-            </p>
-            <Link className="mt-4 inline-flex text-sm font-medium text-primary hover:underline" data-testid="admin-back-to-store" href="/">
-              Back to Store
-            </Link>
-          </CardContent>
-        </Card>
-      </main>
-    );
-  }
+  }, [reportAuthorizationError]);
 
   return (
     <main data-testid="admin-overview" aria-labelledby="admin-overview-title">

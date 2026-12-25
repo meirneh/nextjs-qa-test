@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { apiClient } from "@/lib/api-client/client";
 import { RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
-import { AdminAccessUnavailable } from "@/app/admin/_components/AdminAccessUnavailable";
+import { useAdminAuthorization } from "@/app/admin/_components/AdminAuthorizationRecovery";
 
 export type ProductAdmin = Readonly<{
   id: string;
@@ -82,11 +82,11 @@ export function ProductForm({ product, productId }: ProductFormProps) {
   const [expectedVersion, setExpectedVersion] = useState(product?.version);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
   const [conflictProduct, setConflictProduct] = useState<ProductAdmin | null>(null);
   const [conflictLoading, setConflictLoading] = useState(false);
   const submitLockRef = useRef(false);
   const originalValues = useRef<FormValues>(values);
+  const { reportAuthorizationError } = useAdminAuthorization();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,13 +95,13 @@ export function ProductForm({ product, productId }: ProductFormProps) {
       query: { visibility: "ACTIVE", page: 1, pageSize: 100 }, signal: controller.signal,
     }).then((result) => { if (active && !controller.signal.aborted) setCategories(result.items); }).catch((reason: unknown) => {
       if (!active || controller.signal.aborted || reason instanceof RequestAbortedError) return;
-      if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) setAccessError(reason.problem?.code ?? `HTTP_${reason.status}`);
+      if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) { reportAuthorizationError(reason); setError(messageFor(reason)); }
       else setError(messageFor(reason));
     }).finally(() => {
       if (active && !controller.signal.aborted) setLoadingCategories(false);
     });
     return () => { active = false; controller.abort(); };
-  }, []);
+  }, [reportAuthorizationError]);
 
   function update(field: keyof FormValues, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -118,7 +118,7 @@ export function ProductForm({ product, productId }: ProductFormProps) {
       setExpectedVersion(currentValue.version);
       setError("The current product was recovered. Review the current values and submit your preserved draft again.");
     } catch (reason) {
-      if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) setAccessError(reason.problem?.code ?? `HTTP_${reason.status}`);
+      if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) { reportAuthorizationError(reason); setError(messageFor(reason)); }
       else setError(messageFor(reason));
     } finally {
       setConflictLoading(false);
@@ -179,12 +179,14 @@ export function ProductForm({ product, productId }: ProductFormProps) {
           setError("The product was modified. Review the current version and submit again to apply your draft.");
         } catch (refreshReason) {
           if (refreshReason instanceof RestApiError && (refreshReason.status === 401 || refreshReason.status === 403)) {
-            setAccessError(refreshReason.problem?.code ?? `HTTP_${refreshReason.status}`);
+            reportAuthorizationError(refreshReason);
+            setError(messageFor(refreshReason));
           } else {
             setError(messageFor(refreshReason));
           }
         }
       } else {
+        if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) reportAuthorizationError(reason);
         setError(messageFor(reason));
       }
     } finally {
@@ -192,8 +194,6 @@ export function ProductForm({ product, productId }: ProductFormProps) {
       setSubmitting(false);
     }
   }
-
-  if (accessError) return <AdminAccessUnavailable code={accessError} />;
 
   return (
     <form data-testid="admin-product-form" onSubmit={submit} className="max-w-2xl space-y-5">
@@ -207,7 +207,7 @@ export function ProductForm({ product, productId }: ProductFormProps) {
       <div><Label htmlFor="product-image-url">Image URL</Label><Input id="product-image-url" data-testid="admin-product-image-url" type="url" value={values.imageUrl} onChange={(event) => update("imageUrl", event.target.value)} required /></div>
       <div><Label htmlFor="product-rating">Rating</Label><Input id="product-rating" data-testid="admin-product-rating" type="number" min="0" max="5" step="any" value={values.rating} onChange={(event) => update("rating", event.target.value)} /></div>
       <div><Label htmlFor="product-reviews-count">Reviews Count</Label><Input id="product-reviews-count" data-testid="admin-product-reviews-count" type="number" min="0" step="1" value={values.reviewsCount} onChange={(event) => update("reviewsCount", event.target.value)} /></div>
-      <div className="flex gap-3"><button type="submit" data-testid="admin-product-submit" disabled={submitting || loadingCategories || accessError !== null || (productId !== undefined && expectedVersion === undefined)} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">{submitting ? "Saving..." : productId ? "Save Changes" : "Create Product"}</button><button type="button" onClick={() => router.push("/admin/products")} className="rounded-md border px-4 py-2 text-sm">Cancel</button></div>
+      <div className="flex gap-3"><button type="submit" data-testid="admin-product-submit" disabled={submitting || loadingCategories || (productId !== undefined && expectedVersion === undefined)} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">{submitting ? "Saving..." : productId ? "Save Changes" : "Create Product"}</button><button type="button" onClick={() => router.push("/admin/products")} className="rounded-md border px-4 py-2 text-sm">Cancel</button></div>
     </form>
   );
 }

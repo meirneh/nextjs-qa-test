@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { apiClient } from "@/lib/api-client/client";
 import { RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
-import { AdminAccessUnavailable } from "@/app/admin/_components/AdminAccessUnavailable";
+import { useAdminAuthorization } from "@/app/admin/_components/AdminAuthorizationRecovery";
 import { ProductForm } from "@/app/admin/products/_components/ProductForm";
 import type { ProductAdmin } from "@/app/admin/products/_components/ProductForm";
 
@@ -23,27 +23,26 @@ export default function EditProductPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [representationUnavailable, setRepresentationUnavailable] = useState(false);
-  const [accessError, setAccessError] = useState<string | null>(null);
+  const { reportAuthorizationError } = useAdminAuthorization();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    setLoading(true); setProduct(null); setNotFound(false); setRepresentationUnavailable(false); setAccessError(null); setError(null);
+    setLoading(true); setProduct(null); setNotFound(false); setRepresentationUnavailable(false); setError(null);
     void apiClient.request<unknown>(`/products/${encodeURIComponent(productId)}`, { signal: controller.signal })
       .then((value) => { if (!active || controller.signal.aborted) return; if (isAdminProduct(value)) setProduct(value); else setRepresentationUnavailable(true); })
       .catch((reason) => {
         if (!active || controller.signal.aborted || reason instanceof RequestAbortedError) return;
-        if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) setAccessError(reason.problem?.code ?? `HTTP_${reason.status}`);
+        if (reason instanceof RestApiError && (reason.status === 401 || reason.status === 403)) { reportAuthorizationError(reason); setError(errorText(reason)); }
         else if (reason instanceof RestApiError && reason.status === 404) setNotFound(true);
         else setError(errorText(reason));
       })
       .finally(() => { if (active && !controller.signal.aborted) setLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [productId]);
+  }, [productId, reportAuthorizationError]);
 
   if (loading) return <main><p>Loading product...</p></main>;
-  if (accessError) return <main><AdminAccessUnavailable code={accessError} /></main>;
   if (notFound) return <main><p role="alert">Product not found.</p></main>;
   if (representationUnavailable) return <main><p role="alert" className="text-sm text-destructive">The administrative product representation is unavailable.</p></main>;
   if (error) return <main><p role="alert" className="text-sm text-destructive"><span data-testid="admin-error-code">{error}</span></p></main>;

@@ -6,8 +6,9 @@ import { useParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client/client";
 import { RequestAbortedError, RestApiError } from "@/lib/api-client/errors";
-import { AdminAccessUnavailable } from "@/app/admin/_components/AdminAccessUnavailable";
 import { ConfirmationDialog } from "@/app/admin/_components/ConfirmationDialog";
+import { useAdminAuthorization } from "@/app/admin/_components/AdminAuthorizationRecovery";
+import { useAuth } from "@/context/AuthContext";
 
 type UserRole = "CUSTOMER" | "ADMIN";
 type UserStatus = "ACTIVE" | "INACTIVE";
@@ -40,13 +41,14 @@ function UserDetailsContent() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [accessError, setAccessError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mutationLockRef = useRef(false);
   const readControllerRef = useRef<AbortController | null>(null);
+  const { reportAuthorizationError } = useAdminAuthorization();
+  const { user: authenticatedUser, refreshIdentity } = useAuth();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,7 +56,7 @@ function UserDetailsContent() {
     readControllerRef.current?.abort();
     readControllerRef.current = controller;
     setUser(null); setProfile({ firstName: "", lastName: "", email: "" }); setRole("CUSTOMER");
-    setLoading(true); setNotFound(false); setError(null); setAccessError(null); setSuccess(null); setDialog(null); setDialogError(null);
+    setLoading(true); setNotFound(false); setError(null); setSuccess(null); setDialog(null); setDialogError(null);
     void apiClient.request<User>(`/users/${encodeURIComponent(userId)}`, { signal: controller.signal })
       .then((value) => {
         if (!active || controller.signal.aborted) return;
@@ -64,13 +66,13 @@ function UserDetailsContent() {
       .catch((reason) => {
         if (!active || controller.signal.aborted || reason instanceof RequestAbortedError) return;
         const code = accessCode(reason);
-        if (code) setAccessError(code);
+        if (code) { reportAuthorizationError(reason); setError(errorText(reason)); }
         else if (reason instanceof RestApiError && reason.status === 404) setNotFound(true);
         else setError(errorText(reason));
       })
       .finally(() => { if (active && !controller.signal.aborted) setLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [userId]);
+  }, [userId, reportAuthorizationError]);
 
   function applyUser(value: unknown, message: string, syncProfile: boolean) {
     if (!isUser(value)) { setError("The server returned an invalid user representation."); return; }
@@ -89,7 +91,7 @@ function UserDetailsContent() {
   function handleAccessFailure(reason: unknown): boolean {
     const code = accessCode(reason);
     if (!code) return false;
-    readControllerRef.current?.abort(); setAccessError(code); setDialog(null); setDialogError(null); return true;
+    reportAuthorizationError(reason); readControllerRef.current?.abort(); setDialog(null); setDialogError(null); return true;
   }
 
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
@@ -114,12 +116,15 @@ function UserDetailsContent() {
       const value = dialog === "role"
         ? await apiClient.request<User>(`/users/${encodeURIComponent(user.id)}/role`, { method: "PUT", body: { role } })
         : await apiClient.request<User>(`/users/${encodeURIComponent(user.id)}/deactivate`, { method: "POST" });
-      setDialog(null); applyUser(value, dialog === "role" ? "User role updated successfully." : "User deactivated successfully.", false);
+      const action = dialog;
+      setDialog(null); applyUser(value, action === "role" ? "User role updated successfully." : "User deactivated successfully.", false);
+      if (authenticatedUser?.id === value.id && (action === "deactivate" || value.role !== "ADMIN")) {
+        await refreshIdentity();
+      }
     } catch (reason) { if (!handleAccessFailure(reason)) setDialogError(errorText(reason)); }
     finally { mutationLockRef.current = false; setBusy(false); }
   }
 
-  if (accessError) return <main><AdminAccessUnavailable code={accessError} /></main>;
   if (loading) return <main><p role="status">Loading user...</p></main>;
   if (notFound) return <main><p role="alert">User not found.</p><Link className="mt-4 inline-flex underline" href="/admin/users">Back to Users List</Link></main>;
   if (error && !user) return <main><p role="alert" className="text-sm text-destructive"><span data-testid="admin-error-code">{error}</span></p><Link className="mt-4 inline-flex underline" href="/admin/users">Back to Users List</Link></main>;
