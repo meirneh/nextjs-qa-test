@@ -3,7 +3,7 @@ import path from "node:path";
 import type { MigrationMeta } from "drizzle-orm/migrator";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 
-import type { GeneralConfig } from "../config/environment.ts";
+import type { GeneralConfig } from "@/server/config/index.ts";
 import type { ShopHubDatabase } from "./orm.ts";
 import * as schema from "./schema/index.ts";
 import type { ValidatedInstanceDataPath } from "../paths/instance-path-validation.ts";

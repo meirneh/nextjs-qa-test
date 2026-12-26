@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { GeneralConfig } from "../config/environment.ts";
+import type { GeneralConfig } from "@/server/config/index.ts";
 import { readSecurityTime, systemSecurityClock } from "./clock.ts";
 import type { SecurityClock } from "./clock.ts";
 

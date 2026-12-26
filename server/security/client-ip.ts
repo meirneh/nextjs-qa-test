@@ -6,7 +6,7 @@ import { FALLBACK_CLIENT_IP } from "./client-ip-identity.ts";
 // fallback is intentional until trusted proxy and HTTPS transport validation
 // are implemented in the approved later phase. Client-controlled headers are
 // deliberately ignored.
-export function resolveTrustedClientIp(_request: Request): string {
+export function resolveTrustedClientIp(): string {
   return FALLBACK_CLIENT_IP;
 }
 

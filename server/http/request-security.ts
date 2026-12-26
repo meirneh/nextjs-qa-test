@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getRuntimeConfig } from "../config/environment.ts";
+import { getRuntimeConfig } from "@/server/config/index.ts";
 import { ApplicationError } from "./application-error.ts";
 import { assertNoRequestBody } from "./request-body.ts";
 

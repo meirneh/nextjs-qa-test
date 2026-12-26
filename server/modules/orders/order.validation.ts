@@ -1,7 +1,7 @@
 import "server-only";
 
 import { parsePagination, paginationWindow } from "../../http/pagination.ts";
-import { readQueryParameters, parseQueryInteger } from "../../http/query-parameters.ts";
+import { readQueryParameters } from "../../http/query-parameters.ts";
 import { jsonPointer, requireOpaqueIdentifier, validationError } from "../../http/validation.ts";
 import type { ValidationTarget } from "../../http/validation.ts";
 import type { OrderListQuery } from "./order.dto.ts";

@@ -56,7 +56,12 @@ export async function request<T>(path: string, options: ApiRequestOptions = {}):
     headers.set("X-ShopHub-Request", "1");
   }
 
-  const { body, query: _query, requestGuard: _requestGuard, headers: _headers, ...fetchOptions } = options;
+  const fetchOptions = { ...options };
+  const body = fetchOptions.body;
+  delete fetchOptions.body;
+  delete fetchOptions.query;
+  delete fetchOptions.requestGuard;
+  delete fetchOptions.headers;
   let response: Response;
   try {
     response = await fetch(requestUrl, {

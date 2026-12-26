@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { RestApiError } from "@/lib/api-client/errors";
 import { safeReturnTo } from "@/lib/auth-navigation";
@@ -18,7 +17,6 @@ function errorMessage(error: unknown): string {
 }
 
 export default function RegisterPage() {
-  const router = useRouter();
   const { status, recoveryPending, recoveryError, register, refreshIdentity, retryRecovery } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");

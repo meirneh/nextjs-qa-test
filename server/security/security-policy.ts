@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SecurityProfile } from "../config/environment.ts";
+import type { SecurityProfile } from "@/server/config/index.ts";
 
 export type SecurityCredential =
   | "session"

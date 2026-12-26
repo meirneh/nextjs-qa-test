@@ -1,4 +1,4 @@
-import { test, expect, chromium, Browser, Page, BrowserContext } from "@playwright/test";
+import { test, chromium, Browser, Page, BrowserContext } from "@playwright/test";
 import HeaderPage from "../pages/HeaderPage";
 import HomePage from "../pages/HomePage";
 import ProductsPage from "../pages/ProductsPage";

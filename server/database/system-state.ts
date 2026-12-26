@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 
 // Node-only technical state access; application consumers use ./index.ts.
-import type { GeneralConfig } from "../config/environment.ts";
+import type { GeneralConfig } from "@/server/config/index.ts";
 import { generateSecurityIdentifier } from "../security/cryptography.ts";
 import type { ShopHubDatabase } from "./orm.ts";
 import { shophubSystemState } from "./schema/shophub-system-state.ts";

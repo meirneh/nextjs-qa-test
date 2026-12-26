@@ -100,7 +100,6 @@ export function getOrder(actor: OrderActorContext, orderIdInput: unknown): Order
     let user: Readonly<{ id: string; role: "CUSTOMER" | "ADMIN" }> | undefined;
     if (actor.session.kind === "VALID") user = sessionUser(context, actor);
     if (user === undefined) {
-      const guest = actor.guest;
       if (!hasScopedGuestAccess(access, actor, orderId, now)) notFound();
     } else if (!canRead(access, actor, user, orderId, now)) {
       notFound();

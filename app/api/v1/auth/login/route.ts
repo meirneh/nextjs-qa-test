@@ -95,7 +95,7 @@ export async function POST(request: Request): Promise<Response> {
     const input = await parseJsonBody(request, JSON_BODY_LIMITS.authentication);
     const authenticated = await login(
       input,
-      resolveTrustedClientIp(request),
+      resolveTrustedClientIp(),
       guestCartCookie.status === "present" ? guestCartCookie.value : undefined,
     );
     const headers = new Headers();

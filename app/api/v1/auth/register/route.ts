@@ -89,7 +89,7 @@ export async function POST(request: Request): Promise<Response> {
     await assertRequestSecurity(request);
     rejectExistingSession(request);
     const input = await parseJsonBody(request, JSON_BODY_LIMITS.authentication);
-    authenticationRateLimiter.admitRegistration(resolveTrustedClientIp(request));
+    authenticationRateLimiter.admitRegistration(resolveTrustedClientIp());
     const user = await register(input as RegisterRequest);
     return jsonResponse(context, user, {
       status: 201,

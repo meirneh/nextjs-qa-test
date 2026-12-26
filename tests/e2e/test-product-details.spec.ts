@@ -1,16 +1,8 @@
-import { test, expect, chromium, Browser, Page, BrowserContext } from "@playwright/test";
-import HeaderPage from "../pages/HeaderPage";
-import ProductsPage from "../pages/ProductsPage";
-import ProductDetailsPage from "../pages/ProductsDetailsPage";
-import CartPage from "../pages/CartPage";
+import { test, chromium, Browser, Page, BrowserContext } from "@playwright/test";
 
 let browser: Browser;
 let context: BrowserContext;
 let page: Page
-let headerPage: HeaderPage;
-let productsPage: ProductsPage;
-let productDetailsPage: ProductDetailsPage;
-let cartPage: CartPage;
 
 test.describe('testing product details ', () => {
     test.beforeAll(async () => {
@@ -18,10 +10,6 @@ test.describe('testing product details ', () => {
         context = await browser.newContext();
         page = await context.newPage();
         await page.goto('/');
-        headerPage = new HeaderPage(page);
-        productsPage = new ProductsPage(page);
-        productDetailsPage = new ProductDetailsPage(page);
-        cartPage = new CartPage(page);
     })
 
     test.afterAll(async () => {

@@ -5,7 +5,7 @@ import {
 import type { Stats } from "node:fs";
 
 // Node-only core for operational CLI consumers; application code uses ./index.ts.
-import type { GeneralConfig, ShopHubEnvironment } from "../config/environment.ts";
+import type { GeneralConfig, ShopHubEnvironment } from "@/server/config/index.ts";
 import type { SystemState } from "../database/system-state.ts";
 import { validateInstanceDataPath } from "../paths/instance-path-validation.ts";
 import { resolveOperationalBundlePaths } from "../paths/operational-bundle-paths.ts";
