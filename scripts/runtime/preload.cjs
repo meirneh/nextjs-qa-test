@@ -2,16 +2,29 @@
 // Run inside each Node process, including the actual Next development server worker.
 // This preload is selected only by dev/start; build remains independent of operational state.
 try {
+  const path = require("node:path");
+  const compiled = process.env.__SHOPHUB_COMPILED_PRELOAD === "1";
+  delete process.env.__SHOPHUB_COMPILED_PRELOAD;
+  const projectRoot = path.resolve(__dirname, "../..");
+  const extension = compiled ? ".js" : ".ts";
+  const modulePath = (relativePath) => path.join(projectRoot, relativePath + extension);
+  const applicationRoot = compiled ? path.resolve(__dirname, "../../..") : projectRoot;
+  Object.defineProperty(globalThis, Symbol.for("shophub.application-root"), {
+    value: applicationRoot,
+    configurable: false,
+    enumerable: false,
+    writable: false,
+  });
   const development = process.argv[2] === "dev" || process.env.__NEXT_DEV_SERVER === "1";
   Object.assign(process.env, { NODE_ENV: development ? "development" : "production" });
-  require("../config/load-environment.ts").loadEnvironment();
-  const { acquireOperationalLock } = require("../../server/operations/operational-lock.ts");
+  require(modulePath("scripts/config/load-environment")).loadEnvironment();
+  const { acquireOperationalLock } = require(modulePath("server/operations/operational-lock"));
   const lock = acquireOperationalLock("shared");
   // Keep the token reachable for the entire process, including synchronous exit handlers.
   // The OS releases the native handle on termination, including forced termination.
   // Releasing in a signal/exit listener would expose a window before effective termination.
   Object.defineProperty(globalThis, Symbol.for("shophub.runtime.operational-lock"), { value: lock });
-  require("../../server/database/readiness.ts").checkDatabaseReadiness();
+  require(modulePath("server/database/readiness")).checkDatabaseReadiness();
 } catch {
   console.error("Application startup failed while acquiring operational protection or checking database readiness.");
   process.exit(1);

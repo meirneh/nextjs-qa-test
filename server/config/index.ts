@@ -1,6 +1,6 @@
 import "server-only";
 
-export { getGeneralConfig, getRuntimeConfig, getDatabaseConfig, getSeedConfig } from "./environment";
+export { getGeneralConfig, getRuntimeConfig, getDatabaseConfig, getSeedConfig } from "./environment.ts";
 export type {
   GeneralConfig,
   RuntimeConfig,
@@ -9,4 +9,4 @@ export type {
   ShopHubEnvironment,
   LogLevel,
   SecurityProfile,
-} from "./environment";
+} from "./environment.ts";

@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "outDir": "./operational",
+    "rootDir": ".",
+    "rewriteRelativeImportExtensions": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "sourceMap": false,
+    "declaration": false,
+    "noEmit": false,
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "files": [
+    "scripts/config/load-environment.ts",
+    "scripts/database/migrate.ts",
+    "scripts/database/security-init.ts",
+    "scripts/database/seed.ts",
+    "scripts/database/verify.ts",
+    "scripts/database/reset.ts",
+    "scripts/database/restore-baseline.ts",
+    "scripts/database/backup.ts",
+    "scripts/database/restore.ts",
+    "scripts/database/recover.ts",
+    "scripts/database/cleanup.ts"
+  ]
+}

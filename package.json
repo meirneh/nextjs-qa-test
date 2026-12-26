@@ -2,6 +2,9 @@
   "name": "nextjs-qa-test",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "db:migrate": "node scripts/database/migrate.ts",
     "db:security:init": "node scripts/database/security-init.ts",
@@ -14,8 +17,9 @@
     "db:restore": "node scripts/database/restore.ts",
     "db:cleanup": "node scripts/database/cleanup.ts",
     "dev": "node --require ./scripts/runtime/preload.cjs ./node_modules/next/dist/bin/next dev --webpack",
-    "build": "next build --webpack",
-    "start": "node --require ./scripts/runtime/preload.cjs ./node_modules/next/dist/bin/next start",
+    "build:operational": "node scripts/build-operational.mjs",
+    "build": "next build --webpack && npm run build:operational && node scripts/assemble-runtime.mjs",
+    "start": "node --require ./operational/scripts/runtime/preload-compiled.cjs ./.next/standalone/server.js",
     "lint": "eslint",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
