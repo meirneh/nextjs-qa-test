@@ -1,6 +1,6 @@
 # ShopHub — Full-Stack QA Playground
 ## Project Roadmap
-Version 2.0 | 2026-12-12 | Phase 06 technical closure — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Phase 07 NEXT
+Version 2.1 | 2026-12-26 | Phase 07 technical closure approved — PASS WITH ACCEPTED VALIDATION LIMITATIONS; Phase 08 NEXT
 
 ### Mission
 Extend the existing ecommerce application into a stable, reproducible, locally controlled full-stack system under test (SUT). Preserve existing functionality and enable manual, UI, REST API, database, integration, E2E, security, accessibility, performance and CI/CD testing. Future automation frameworks are separate projects, not the current development objective.
@@ -17,8 +17,8 @@ Repository: https://github.com/meirneh/nextjs-qa-test
 | 04 | Database Implementation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Compatible persistence stack, schema, repositories, migrations, Argon2id ADMIN seed, master key, security generation, readiness metadata and controlled database lifecycle validated. |
 | 05 | REST API Implementation | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Business services, 44 REST operations, validation, error contracts, OpenAPI/Swagger, health and logging; protected capabilities remain fail-closed until Phase 07. |
 | 06 | Frontend Integration | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Existing ecommerce flows and ten administrative pages progressively integrated with REST and persistent data; protected capabilities remain fail-closed. |
-| 07 | Authentication & Authorization | NEXT | Registration, login, logout, persistent sessions, RBAC, cookies, CSRF, guest credentials and rate limiting validated. |
-| 08 | Validation & Stabilization | PENDING | Local functional and integration checks, regression, persistence, recovery, fault injection, build and external QA contract validated. |
+| 07 | Authentication & Authorization | CLOSED — PASS WITH ACCEPTED VALIDATION LIMITATIONS | Registration, login, logout, persistent sessions, RBAC, cookies, CSRF, guest credentials and rate limiting validated. |
+| 08 | Validation & Stabilization | NEXT | Local functional and integration checks, regression, persistence, recovery, fault injection, build and external QA contract validated. |
 | 09 | Docker & CI/CD Readiness | PENDING | Containerized SUT and isolated automated startup, initialization, validation and teardown in GitHub Actions. |
 | 10 | Documentation | PENDING | SRS, adapted STD, setup, architecture, API, data lifecycle, local/Docker/CI usage and known limitations documented. |
 
@@ -307,8 +307,38 @@ PASS WITH ACCEPTED VALIDATION LIMITATIONS. Technical scope completed and final i
 - Phase 08: broader regression, lint, pagination and error coverage; investigate product-detail loading delay, global CartProvider request in admin, MODULE_TYPELESS_PACKAGE_JSON and Next.js Image warnings only as warranted by impact. Development compilation overhead is a possible explanation for loading delay, not a confirmed root cause.
 - Phase 09: clean isolated Webpack build independence, Linux/Docker and real CI validation remain pending. Earlier accepted limitations remain applicable unless explicitly resolved.
 
+### Phase 07 — Authentication & Authorization (technical closure approved 2026-12-26)
+
+PASS WITH ACCEPTED VALIDATION LIMITATIONS. Parts 1–5 were closed before final functional integration; Part 6 functional validation and final result were approved on 2026-12-26. Formal documentation publication and phase closure are pending at preparation of this revision. Earlier phase sections preserve historical status, not current pending implementation.
+
+- Authentication, persistent sessions, RBAC, guest credentials, CSRF and rate limiting were within the approved phase scope. Earlier Parts 1–4 are recorded as closed in the continuity record; detailed individual validation totals are not reconstructed here. Preserve the approved Architecture Baseline v1.2 and Repository Layer Approved Design v1.1.
+- Persisted empty guest cart decision: 45/45 PASS, with accepted limitations concerning real-time expiry, curl versus browser cookie lifecycle, single-distinct-product clear coverage and sequential stale versions rather than true concurrency.
+- Part 5 — Frontend Authentication Integration: 7/7 Steps closed, PASS WITH ACCEPTED LIMITATIONS. Customer Account Integration: 6/6 activities, 20/20 functional validations PASS, code review and TypeScript PASS; commit f4d044f pushed to master. Customer profile, order history/details, eligible cancellation, session recovery and customer isolation integrated.
+- Admin Authorization Integration: server-side entry protection, identity, protected navigation, logout, safe returnTo, catalog authorization and centralized 401/403 recovery integrated. Admin access/navigation: 7 PASS, 1 FAIL (automatic navigation after logout; session removal succeeded and manual refresh confirmed GUEST). Accepted as non-blocking for Phase 08.
+- Admin catalog authorization: 42/42 PASS. All four catalog GET handlers select public or administrative DTOs according to authenticated identity, including archived visibility and detail authorization. Some HTTP statuses were verified through JSON errors rather than independently in Network. Temporary catalog data cleanup completed.
+- Admin session and authorization recovery: PASS; external/self-demotion, self-deactivation and inactive login rejection validated. Last active administrator protection: 7/7 PASS, HTTP 409 LAST_ACTIVE_ADMIN_REQUIRED. No exact aggregate count is available for recovery validation. Controlled restoration of the secondary QA administrator was approved and successful; only deactivated_at and updated_at were modified in an IMMEDIATE transaction while the server remained running (accepted deviation). This was test data maintenance, not a SUT feature.
+- Part 5 final static review: six integration areas reviewed at d692368, all PASS WITH ACCEPTED LIMITATIONS; no relevant static defects or technical blockers identified. No runtime tests or file changes during that review. Latest confirmed pushed commit: d692368 (feat: integrate admin authorization and session recovery). No independently confirmed clean working tree is claimed.
+
+#### Part 6 — Functional Integration & Phase Closure
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| Guest Purchase Lifecycle | PASS | Approved guest checkout, order confirmation and access after refresh, empty cart after purchase. |
+| Customer Purchase Lifecycle | PASS WITH ACCEPTED LIMITATIONS | Guest cart retained through registration and authenticated session; approved checkout and matching customer order history/details. Manual navigation was required to return to the cart. |
+| Administrative Order Lifecycle | PASS | Administrator located the customer order, completed it, and the customer saw COMPLETED after refresh; order and payment data remained consistent. |
+
+All three integrated flows completed; no functional blocker identified in Part 6. No additional SUT implementation required. No new commit or push required for the manual validation itself. Chrome and Edge provided independent sessions, not formal cross-browser coverage.
+
+#### Accepted limitations and Phase 08 candidates
+
+- Preserve earlier accepted limitations unless explicitly resolved: non-exhaustive concurrency/stale responses, session expiry, fault injection, network recovery, customer cancellation recovery and pagination coverage. Do not infer exhaustive security or regression coverage from integrated happy paths.
+- Intermittent authentication navigation (Already signed in, Redirecting to login, Rendering), including the observed admin logout navigation failure and registration success leading to an already-authenticated login page; root cause unconfirmed. Return to store did not restore the cart destination in the observed registration flow.
+- Admin products default pagination may show one item per page; explicit pageSize recovered expected listing. Persistent success messages, temporary admin access-unavailable screen during successful recovery and development request latency remain observations; no formal performance assessment performed.
+- Additional Part 6 UX observations: product details accessed via View Details rather than card/image; authenticated checkout personal fields not prefilled; admin orders lacks Order ID/Order Number search; completed admin order still displays Cancel Order and Complete Order controls that produced no observable action when clicked. Customer cancellation control disappeared after completion. HTML disabled attributes and backend invalid-transition rejection were not established by this manual check.
+- Evaluate these observations proportionately in Phase 08; they are not automatic implementation tasks or independent mandatory gates. Earlier Phase 04–06 limitations and Phase 09 deferred work remain applicable unless explicitly resolved. Prioritize meaningful SUT regression and stabilization over repeated harness or procedural checks.
+
 ### Working agreement
 ChatGPT acts as architect and reviewer; Codex implements approved work in the local repository; the user validates locally. Proceed one step at a time: analyze, propose, approve, implement, validate. No unapproved changes, speculative refactoring, dependencies or test execution by Codex. Codex may perform explicitly authorized technical validations; ChatGPT may prepare roadmap updates directly. Every Codex prompt authorizing file changes must include an explicit mandatory deliverables section requiring complete diffs of all modified and new files (including untracked files), directly in the final response in diff code blocks, plus deviations and blockers. Summaries, links and completion confirmations are not substitutes; the final prompt instruction must reiterate the complete-diff requirement. Communication and Codex prompts in Spanish; repository code, names, comments and documentation in English. Use session names in the format `ShopHub QA Playground XX.XX Topic`; renew ChatGPT and Codex sessions independently only when justified by scope, complexity or accumulated context. Prefer user-executed routine Git operations. Close each phase with an updated roadmap and a self-contained continuity prompt.
 
 ### Next action
-Complete Phase 06 roadmap publication, repository integration and formal closure. Phase 07 — Authentication & Authorization is NEXT after user approval. Review the approved Architecture Baseline v1.1 and existing security foundation, REST boundary and frontend integration; define the implementation sequence before changes. Preserve fail-closed behavior until the corresponding security capabilities are implemented. Address the four catalog GET handler representation dependencies and validate the deferred protected flows within the approved scope. Do not reopen completed phases without concrete evidence of a relevant defect. No implementation is authorized by this roadmap alone. Architecture Baseline v1.1 and Repository Layer Approved Design v1.0 remain unchanged.
+Complete publication of Roadmap v2.1 in ChatGPT project sources and formal Phase 07 closure. Phase 08 — Validation & Stabilization is NEXT after user approval. Begin with a focused review of existing validation evidence, accepted limitations and relevant functional risks; propose a proportionate stabilization scope before implementation or additional tests. Do not reopen completed phases without concrete evidence. Architecture Baseline v1.2 and Repository Layer Approved Design v1.1 remain current. No implementation is authorized by this roadmap alone.

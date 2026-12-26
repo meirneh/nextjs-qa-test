@@ -94,7 +94,9 @@ export function AdminShell({ children }: Readonly<{ children: React.ReactNode }>
     setLogoutError(undefined);
     try {
       await logout();
-      router.replace(`/login?returnTo=${encodeURIComponent(safeReturnTo("/"))}`);
+      window.location.replace(
+        `/login?returnTo=${encodeURIComponent(safeReturnTo("/"))}`
+      );
     } catch (error) {
       voluntaryLogoutRef.current = false;
       setLogoutError(error instanceof Error ? error.message : "Logout failed.");
