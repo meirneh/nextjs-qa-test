@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           lint_file="$RUNNER_TEMP/eslint-report.json"
           set +e
-          npm run lint -- --format json > "$lint_file"
+          npm --silent run lint -- --format json > "$lint_file"
           lint_status=$?
           set -e
           node - "$lint_file" "$lint_status" <<'NODE'
