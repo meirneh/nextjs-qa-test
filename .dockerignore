@@ -1,0 +1,34 @@
+# Private runtime configuration; keep the non-sensitive example available to the build context.
+.env
+.env.*
+!.env.example
+
+# Local dependencies and generated build outputs.
+node_modules/
+.next/
+operational/
+
+# Local ShopHub data and generated operational state.
+.shophub/
+**/.shophub/
+
+# Repository metadata and local agent/editor state.
+.git/
+.agents/
+.aws/
+.codex/
+.vscode/
+
+# Test reports, logs and temporary files.
+playwright-report/
+test-results/
+blob-report/
+coverage/
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.tmp
+*.temp
+*.tsbuildinfo

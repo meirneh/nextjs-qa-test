@@ -15,6 +15,14 @@ type HealthResponse = Readonly<{
   status: "UP" | "DOWN" | "NOT_READY";
 }>;
 
+const shutdownStateKey = Symbol.for("shophub.runtime.shutdown-state");
+
+function isDraining(): boolean {
+  const state = (globalThis as typeof globalThis & Record<symbol, unknown>)[shutdownStateKey];
+  return state !== null && typeof state === "object" &&
+    (state as { status?: unknown }).status === "DRAINING";
+}
+
 function healthResponse(
   context: RequestContext,
   status: HealthResponse["status"],
@@ -46,6 +54,8 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     return failure(context, error, "getHealth");
   }
+
+  if (isDraining()) return healthResponse(context, "NOT_READY", 503);
 
   try {
     checkDatabaseReadiness();

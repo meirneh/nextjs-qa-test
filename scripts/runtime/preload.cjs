@@ -2,6 +2,28 @@
 // Run inside each Node process, including the actual Next development server worker.
 // This preload is selected only by dev/start; build remains independent of operational state.
 try {
+  const SHUTDOWN_TIMEOUT_MS = 8000;
+  const shutdownState = { status: "RUNNING" };
+  const shutdownStateKey = Symbol.for("shophub.runtime.shutdown-state");
+  Object.defineProperty(globalThis, shutdownStateKey, {
+    value: shutdownState,
+    configurable: false,
+    enumerable: false,
+    writable: false,
+  });
+  let shutdownStarted = false;
+  const beginShutdown = () => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    shutdownState.status = "DRAINING";
+    const timeout = setTimeout(() => {
+      console.error("Graceful shutdown timed out; forcing process termination.");
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    timeout.unref();
+  };
+  process.once("SIGTERM", beginShutdown);
+  process.once("SIGINT", beginShutdown);
   const path = require("node:path");
   const compiled = process.env.__SHOPHUB_COMPILED_PRELOAD === "1";
   delete process.env.__SHOPHUB_COMPILED_PRELOAD;
