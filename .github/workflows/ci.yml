@@ -1,0 +1,381 @@
+name: ShopHub CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shophub-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24.17.0
+
+jobs:
+  quality-build:
+    name: Quality & Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint (non-blocking findings)
+        shell: bash
+        run: |
+          set -euo pipefail
+          lint_file="$RUNNER_TEMP/eslint-report.json"
+          set +e
+          npm run lint -- --format json > "$lint_file"
+          lint_status=$?
+          set -e
+          node - "$lint_file" "$lint_status" <<'NODE'
+          const fs = require('node:fs');
+          const reportPath = process.argv[2];
+          const lintStatus = Number(process.argv[3]);
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+          } catch {
+            console.error('ESLint execution failed; no valid JSON findings report was produced.');
+            process.exit(lintStatus || 2);
+          }
+          if (!Array.isArray(report) || report.some((file) => file.messages?.some((message) => message.fatal === true))) {
+            console.error('ESLint execution failed; the report contains a fatal tool error.');
+            process.exit(lintStatus || 2);
+          }
+          const errors = report.reduce((total, file) => total + file.errorCount, 0);
+          const warnings = report.reduce((total, file) => total + file.warningCount, 0);
+          console.log(`ESLint findings: ${errors} errors, ${warnings} warnings.`);
+          if (lintStatus > 1) {
+            console.error(`ESLint wrapper failed with exit code ${lintStatus}.`);
+            process.exit(lintStatus);
+          }
+          if (errors > 0 || warnings > 0) {
+            console.log('ESLint findings are non-blocking under the approved policy.');
+          }
+          NODE
+
+      - name: Review dependency risk (informational)
+        shell: bash
+        run: |
+          set +e
+          audit_file="$RUNNER_TEMP/npm-audit.json"
+          npm audit --json > "$audit_file"
+          audit_status=$?
+          set -e
+          cat "$audit_file"
+          node - "$audit_file" "$audit_status" <<'NODE'
+          const fs = require('node:fs');
+          const reportPath = process.argv[2];
+          const auditStatus = Number(process.argv[3]);
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+          } catch (error) {
+            console.error(`npm audit execution failed; its JSON report was not parseable: ${error.message}`);
+            process.exit(0);
+          }
+          const validReport = typeof report.auditReportVersion === 'number' &&
+            report.metadata?.vulnerabilities && typeof report.vulnerabilities === 'object';
+          if (!validReport) {
+            console.error('npm audit execution failed without a valid npm audit report.');
+            process.exit(0);
+          }
+          const totals = report.metadata.vulnerabilities;
+          console.log(`npm audit report is valid; total vulnerabilities: ${totals.total ?? 0}; low=${totals.low ?? 0}; moderate=${totals.moderate ?? 0}; high=${totals.high ?? 0}; critical=${totals.critical ?? 0}.`);
+          for (const [name, finding] of Object.entries(report.vulnerabilities)) {
+            if (finding.severity === 'high' || finding.severity === 'critical') {
+              console.log(`High/Critical dependency: ${name}; severity=${finding.severity}; direct=${finding.isDirect === true}.`);
+            }
+          }
+          if (totals.total === 0) console.log('npm audit report contains no vulnerabilities.');
+          else console.log('npm audit report contains vulnerabilities; this review is informational in this job.');
+          if (auditStatus !== 0) console.log(`npm audit returned exit code ${auditStatus} for a valid report.`);
+          NODE
+
+      - name: Block on production dependency risk
+        shell: bash
+        run: |
+          set +e
+          audit_file="$RUNNER_TEMP/npm-audit-production.json"
+          npm audit --omit=dev --audit-level=high --json > "$audit_file"
+          audit_status=$?
+          set -e
+          cat "$audit_file"
+          node - "$audit_file" "$audit_status" <<'NODE'
+          const fs = require('node:fs');
+          const reportPath = process.argv[2];
+          const auditStatus = Number(process.argv[3]);
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+          } catch (error) {
+            console.error(`npm audit execution failed; its JSON report was not parseable: ${error.message}`);
+            process.exit(2);
+          }
+          const validReport = typeof report.auditReportVersion === 'number' &&
+            report.metadata?.vulnerabilities && typeof report.vulnerabilities === 'object';
+          if (!validReport) {
+            console.error('npm audit execution failed without a valid npm audit report.');
+            process.exit(2);
+          }
+          const blocking = Object.entries(report.vulnerabilities)
+            .filter(([, finding]) => finding.severity === 'high' || finding.severity === 'critical');
+          for (const [name, finding] of blocking) {
+            console.error(`Blocking production dependency: ${name}; severity=${finding.severity}; direct=${finding.isDirect === true}`);
+          }
+          if (blocking.length > 0) process.exit(1);
+          const totals = report.metadata.vulnerabilities;
+          console.log(`Production npm audit report is valid; total vulnerabilities: ${totals.total ?? 0}; high=${totals.high ?? 0}; critical=${totals.critical ?? 0}.`);
+          if (auditStatus !== 0) console.log(`npm audit returned exit code ${auditStatus} for a valid non-blocking report.`);
+          NODE
+
+      - name: Validate TypeScript
+        run: npm exec -- tsc --noEmit --pretty false
+
+      - name: Build production runtime
+        run: npm run build
+
+  sut-lifecycle-smoke:
+    name: SUT Lifecycle Smoke
+    needs: quality-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build standalone runtime
+        run: npm run build
+
+      - name: Prepare isolated runtime configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          master_key="$(openssl rand -base64 32 | tr -d '\n')"
+          admin_password="$(openssl rand -hex 24)"
+          instance_id="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-sut-lifecycle-smoke"
+          echo "::add-mask::$master_key"
+          echo "::add-mask::$admin_password"
+          printf 'CI_INSTANCE_ID=%s\n' "$instance_id" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_ENV=ci\nNODE_ENV=production\nSHOPHUB_SECURITY_PROFILE=standard\nSHOPHUB_TRUST_PROXY=false\nPORT=3000\n' >> "$GITHUB_ENV"
+          printf 'SHOPHUB_APP_ORIGIN=http://%s.localhost:3000\n' "$instance_id" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_DATA_DIR=%s/shophub/%s\n' "$RUNNER_TEMP" "$instance_id" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_INSTANCE_ID=%s\n' "$instance_id" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_AUTH_MASTER_KEY=%s\n' "$master_key" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_SEED_ADMIN_PASSWORD=%s\n' "$admin_password" >> "$GITHUB_ENV"
+
+      - name: Run database lifecycle and HTTP smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          pid_file="$RUNNER_TEMP/shophub-${CI_INSTANCE_ID}.pid"
+
+          npm run db:migrate
+          npm run db:security:init
+          npm run db:seed
+          npm run db:verify
+
+          node --require ./operational/scripts/runtime/preload-compiled.cjs ./.next/standalone/server.js >/dev/null 2>&1 &
+          echo $! > "$pid_file"
+          origin_host="${SHOPHUB_APP_ORIGIN#http://}"
+          health_url="http://127.0.0.1:${PORT}/api/health"
+          ready=0
+          for _ in {1..60}; do
+            http_status="$(curl --connect-timeout 2 --max-time 5 --silent --show-error --header "Host: $origin_host" --output "$RUNNER_TEMP/shophub-health.json" --write-out '%{http_code}' "$health_url" || true)"
+            if [ "$http_status" = 200 ] && node - "$RUNNER_TEMP/shophub-health.json" <<'NODE'
+          const fs = require('node:fs');
+          const body = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          process.exit(body.status === 'UP' ? 0 : 1);
+          NODE
+            then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Standalone process status: $(if kill -0 "$(cat "$pid_file")" 2>/dev/null; then echo running; else echo stopped; fi)"
+            echo "Last HTTP status: ${http_status:-unavailable}"
+            echo 'Standalone runtime did not become ready within the bounded readiness window.' >&2
+            exit 1
+          fi
+
+          health_status="$(curl --connect-timeout 2 --max-time 5 --silent --show-error --header "Host: $origin_host" --output "$RUNNER_TEMP/shophub-health-final.json" --write-out '%{http_code}' "$health_url")"
+          test "$health_status" = 200
+          node - "$RUNNER_TEMP/shophub-health-final.json" <<'NODE'
+          const fs = require('node:fs');
+          const body = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (body.status !== 'UP') throw new Error(`Expected health status UP, received ${body.status}`);
+          NODE
+
+          products_body="$RUNNER_TEMP/shophub-products.json"
+          products_status="$(curl --connect-timeout 2 --max-time 5 --silent --show-error --header "Host: $origin_host" --output "$products_body" --write-out '%{http_code}' "http://127.0.0.1:${PORT}/api/v1/products")"
+          test "$products_status" = 200
+          node - "$products_body" <<'NODE'
+          const fs = require('node:fs');
+          const body = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!Array.isArray(body.items) || body.items.length !== 12) {
+            throw new Error(`Expected 12 baseline products, received ${body.items?.length ?? 'invalid response'}`);
+          }
+          NODE
+
+          storefront_body="$RUNNER_TEMP/shophub-storefront.html"
+          storefront_status="$(curl --connect-timeout 2 --max-time 5 --silent --show-error --header "Host: $origin_host" --output "$storefront_body" --write-out '%{http_code}' "http://127.0.0.1:${PORT}/")"
+          test "$storefront_status" = 200
+          grep --fixed-strings --quiet 'Welcome to ShopHub' "$storefront_body"
+
+      - name: Clean standalone runtime resources
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          instance_id="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-sut-lifecycle-smoke"
+          pid_file="$RUNNER_TEMP/shophub-${instance_id}.pid"
+          if [ -f "$pid_file" ]; then
+            pid="$(cat "$pid_file")"
+            if kill -0 "$pid" 2>/dev/null; then kill -TERM "$pid" 2>/dev/null || true; fi
+            for _ in {1..15}; do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null || true; fi
+          fi
+          rm -f -- "$pid_file" "$RUNNER_TEMP/shophub-health.json" "$RUNNER_TEMP/shophub-health-final.json" "$RUNNER_TEMP/shophub-products.json" "$RUNNER_TEMP/shophub-storefront.html"
+          rm -rf -- "$RUNNER_TEMP/shophub/$instance_id"
+
+  container-validation:
+    name: Container Validation
+    needs: quality-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI_IMAGE: shophub-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      CI_VOLUME: shophub-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      CI_CONTAINER: shophub-ci-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Build Docker image
+        run: docker build --tag "$CI_IMAGE" .
+
+      - name: Prepare isolated container credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          master_key="$(openssl rand -base64 32 | tr -d '\n')"
+          admin_password="$(openssl rand -hex 24)"
+          instance_id="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-container-validation"
+          echo "::add-mask::$master_key"
+          echo "::add-mask::$admin_password"
+          printf 'SHOPHUB_ENV=ci\nNODE_ENV=production\nSHOPHUB_SECURITY_PROFILE=standard\nSHOPHUB_TRUST_PROXY=false\nPORT=3000\n' >> "$GITHUB_ENV"
+          printf 'SHOPHUB_APP_ORIGIN=http://%s.localhost:3000\n' "$instance_id" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_INSTANCE_ID=%s\n' "$instance_id" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_AUTH_MASTER_KEY=%s\n' "$master_key" >> "$GITHUB_ENV"
+          printf 'SHOPHUB_SEED_ADMIN_PASSWORD=%s\n' "$admin_password" >> "$GITHUB_ENV"
+
+      - name: Run container lifecycle validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm --force "$CI_CONTAINER" >/dev/null 2>&1 || true
+            docker volume rm "$CI_VOLUME" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker volume create "$CI_VOLUME" >/dev/null
+          docker run --rm --mount "source=$CI_VOLUME,target=/var/lib/shophub" \
+            -e SHOPHUB_ENV -e NODE_ENV -e SHOPHUB_SECURITY_PROFILE -e SHOPHUB_TRUST_PROXY \
+            -e SHOPHUB_APP_ORIGIN -e SHOPHUB_AUTH_MASTER_KEY -e SHOPHUB_SEED_ADMIN_PASSWORD \
+            -e SHOPHUB_INSTANCE_ID -e SHOPHUB_DATA_DIR=/var/lib/shophub -e PORT \
+            "$CI_IMAGE" node operational/scripts/database/migrate.js
+          docker run --rm --mount "source=$CI_VOLUME,target=/var/lib/shophub" \
+            -e SHOPHUB_ENV -e NODE_ENV -e SHOPHUB_SECURITY_PROFILE -e SHOPHUB_TRUST_PROXY \
+            -e SHOPHUB_APP_ORIGIN -e SHOPHUB_AUTH_MASTER_KEY -e SHOPHUB_SEED_ADMIN_PASSWORD \
+            -e SHOPHUB_INSTANCE_ID -e SHOPHUB_DATA_DIR=/var/lib/shophub -e PORT \
+            "$CI_IMAGE" node operational/scripts/database/security-init.js
+          docker run --rm --mount "source=$CI_VOLUME,target=/var/lib/shophub" \
+            -e SHOPHUB_ENV -e NODE_ENV -e SHOPHUB_SECURITY_PROFILE -e SHOPHUB_TRUST_PROXY \
+            -e SHOPHUB_APP_ORIGIN -e SHOPHUB_AUTH_MASTER_KEY -e SHOPHUB_SEED_ADMIN_PASSWORD \
+            -e SHOPHUB_INSTANCE_ID -e SHOPHUB_DATA_DIR=/var/lib/shophub -e PORT \
+            "$CI_IMAGE" node operational/scripts/database/seed.js
+          docker run --rm --mount "source=$CI_VOLUME,target=/var/lib/shophub" \
+            -e SHOPHUB_ENV -e NODE_ENV -e SHOPHUB_SECURITY_PROFILE -e SHOPHUB_TRUST_PROXY \
+            -e SHOPHUB_APP_ORIGIN -e SHOPHUB_AUTH_MASTER_KEY -e SHOPHUB_SEED_ADMIN_PASSWORD \
+            -e SHOPHUB_INSTANCE_ID -e SHOPHUB_DATA_DIR=/var/lib/shophub -e PORT \
+            "$CI_IMAGE" node operational/scripts/database/verify.js
+
+          docker run --detach --name "$CI_CONTAINER" --publish 127.0.0.1:3000:3000 \
+            --mount "source=$CI_VOLUME,target=/var/lib/shophub" \
+            -e SHOPHUB_ENV -e NODE_ENV -e SHOPHUB_SECURITY_PROFILE -e SHOPHUB_TRUST_PROXY \
+            -e SHOPHUB_APP_ORIGIN -e SHOPHUB_AUTH_MASTER_KEY -e SHOPHUB_SEED_ADMIN_PASSWORD \
+            -e SHOPHUB_INSTANCE_ID -e SHOPHUB_DATA_DIR=/var/lib/shophub -e PORT \
+            "$CI_IMAGE" >/dev/null
+
+          test "$(docker exec "$CI_CONTAINER" id -u)" = 10001
+          origin_host="${SHOPHUB_APP_ORIGIN#http://}"
+          health_url="http://127.0.0.1:${PORT}/api/health"
+          healthy=0
+          for _ in {1..90}; do
+            health_status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$CI_CONTAINER")"
+            if [ "$health_status" = healthy ]; then healthy=1; break; fi
+            if [ "$health_status" = unhealthy ] || [ "$(docker inspect --format '{{.State.Status}}' "$CI_CONTAINER")" = exited ]; then
+              echo "Container state: $(docker inspect --format '{{.State.Status}}' "$CI_CONTAINER")"
+              echo "Container health status: $health_status"
+              echo "Container exit code: $(docker inspect --format '{{.State.ExitCode}}' "$CI_CONTAINER")"
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$healthy" -eq 1
+          api_health_body="$RUNNER_TEMP/shophub-container-health.json"
+          api_health_status="$(curl --connect-timeout 2 --max-time 5 --silent --show-error --header "Host: $origin_host" --output "$api_health_body" --write-out '%{http_code}' "$health_url")"
+          test "$api_health_status" = 200
+          node - "$api_health_body" <<'NODE'
+          const fs = require('node:fs');
+          const body = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (body.status !== 'UP') throw new Error(`Expected health status UP, received ${body.status}`);
+          NODE
+
+          docker stop --signal=SIGTERM --time=15 "$CI_CONTAINER" >/dev/null
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$CI_CONTAINER")" = 143
+
+      - name: Clean container resources
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker rm --force "$CI_CONTAINER" >/dev/null 2>&1 || true
+          docker volume rm "$CI_VOLUME" >/dev/null 2>&1 || true
+          docker image rm "$CI_IMAGE" >/dev/null 2>&1 || true
+          rm -f -- "$RUNNER_TEMP/shophub-container-health.json"
