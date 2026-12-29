@@ -20,11 +20,7 @@
     "build:operational": "node scripts/build-operational.mjs",
     "build": "next build --webpack && npm run build:operational && node scripts/assemble-runtime.mjs",
     "start": "node --require ./operational/scripts/runtime/preload-compiled.cjs ./.next/standalone/server.js",
-    "lint": "eslint",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui",
-    "test:e2e:headed": "playwright test --headed",
-    "test:report": "playwright show-report"
+    "lint": "eslint"
   },
   "dependencies": {
     "@next/env": "16.4.6",
@@ -43,7 +39,6 @@
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.57.0",
     "@tailwindcss/postcss": "^4",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.2",

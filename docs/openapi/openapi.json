@@ -3,7 +3,7 @@
   "info": {
     "title": "ShopHub API",
     "version": "1.0.0",
-    "description": "Approved REST contract for the ShopHub QA playground. All 44 REST operations are implemented within the current Phase 05 scope, including Operation 44 (GET /api/openapi). Security requirements describe the target Phase 07 contract. Currently protected capabilities fail closed with 503 SERVICE_UNAVAILABLE; cookie issuance, validation and cleanup, and effective security enforcement are not yet implemented. Checkout Idempotency-Key integration is not confirmed at the current Route Handler. Unknown or repeated query parameters are rejected; bodyless operations reject request bodies. JSON bodies are limited to 8 KiB for authentication and 64 KiB generally. Mutation security requires exact Origin or valid Referer fallback and X-ShopHub-Request: 1; cross-site and same-site Sec-Fetch-Site values are rejected. Only configured HTTP or HTTPS cookie family is accepted. Security alternatives describe target credentials, not current availability."
+    "description": "REST contract for the ShopHub QA playground. All 44 documented operations are implemented, including GET /api/openapi. Authentication uses server-side sessions, guest credentials and capabilities, and administrator role checks. Mutations apply Origin/Referer and X-ShopHub-Request security controls, with CSRF protection enforced at the HTTP boundary. Mutation security requires exact Origin or valid Referer fallback and X-ShopHub-Request: 1; cross-site and same-site Sec-Fetch-Site values are rejected. Only the configured HTTP or HTTPS cookie family is accepted. Checkout requires a canonical lowercase UUID Idempotency-Key; initial results return 201 and successful replays return 200. Unknown or repeated query parameters are rejected; bodyless operations reject request bodies. JSON bodies are limited to 8 KiB for authentication and 64 KiB generally. Operational and infrastructure failures may still return 503 where implemented."
   },
   "servers": [
     {
@@ -45,7 +45,7 @@
           "Products"
         ],
         "summary": "List products",
-        "description": "Public active reads are available. The approved ADMIN representations and archived visibility are not yet available: current public routes return public DTOs, hide archived detail and fail closed for non-ACTIVE visibility. Price bounds are inclusive and minPriceMinor must not exceed maxPriceMinor.",
+        "description": "Public active reads are available. Authorized ADMIN requests can request the applicable administrative representations and archived visibility. Price bounds are inclusive and minPriceMinor must not exceed maxPriceMinor.",
         "security": [],
         "parameters": [
           {
@@ -178,7 +178,7 @@
           "Products"
         ],
         "summary": "Create a product",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. Active category required; initial stock is zero.",
+        "description": "Requires an authenticated session with the ADMIN role. Active category required; initial stock is zero.",
         "security": [
           {
             "SessionAuth": []
@@ -267,7 +267,7 @@
           "Products"
         ],
         "summary": "Get a product",
-        "description": "Public active reads are available. The approved ADMIN representations and archived visibility are not yet available: current public routes return public DTOs, hide archived detail and fail closed for non-ACTIVE visibility.",
+        "description": "Public active reads are available. Authorized ADMIN requests can request the applicable administrative representations and archived visibility.",
         "security": [],
         "parameters": [
           {
@@ -320,7 +320,7 @@
           "Products"
         ],
         "summary": "Update a product",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. expectedVersion and at least one editable field are required.",
+        "description": "Requires an authenticated session with the ADMIN role. expectedVersion and at least one editable field are required.",
         "security": [
           {
             "SessionAuth": []
@@ -407,7 +407,7 @@
           "Products"
         ],
         "summary": "Delete a product",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. Deletion requires matching version and no dependencies.",
+        "description": "Requires an authenticated session with the ADMIN role. Deletion requires matching version and no dependencies.",
         "security": [
           {
             "SessionAuth": []
@@ -473,7 +473,7 @@
           "Products"
         ],
         "summary": "Archive a product",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. Matching version required; repeated archive is a no-op.",
+        "description": "Requires an authenticated session with the ADMIN role. Matching version required; repeated archive is a no-op.",
         "security": [
           {
             "SessionAuth": []
@@ -562,7 +562,7 @@
           "Categories"
         ],
         "summary": "List categories",
-        "description": "Public active reads are available. The approved ADMIN representations and archived visibility are not yet available: current public routes return public DTOs, hide archived detail and fail closed for non-ACTIVE visibility.",
+        "description": "Public active reads are available. Authorized ADMIN requests can request the applicable administrative representations and archived visibility.",
         "security": [],
         "parameters": [
           {
@@ -643,7 +643,7 @@
           "Categories"
         ],
         "summary": "Create a category",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. The name All is reserved.",
+        "description": "Requires an authenticated session with the ADMIN role. The name All is reserved.",
         "security": [
           {
             "SessionAuth": []
@@ -729,7 +729,7 @@
           "Categories"
         ],
         "summary": "Get a category",
-        "description": "Public active reads are available. The approved ADMIN representations and archived visibility are not yet available: current public routes return public DTOs, hide archived detail and fail closed for non-ACTIVE visibility.",
+        "description": "Public active reads are available. Authorized ADMIN requests can request the applicable administrative representations and archived visibility.",
         "security": [],
         "parameters": [
           {
@@ -782,7 +782,7 @@
           "Categories"
         ],
         "summary": "Update a category",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires an authenticated session with the ADMIN role.",
         "security": [
           {
             "SessionAuth": []
@@ -869,7 +869,7 @@
           "Categories"
         ],
         "summary": "Delete a category",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. Categories with products cannot be deleted.",
+        "description": "Requires an authenticated session with the ADMIN role. Categories with products cannot be deleted.",
         "security": [
           {
             "SessionAuth": []
@@ -932,7 +932,7 @@
           "Categories"
         ],
         "summary": "Archive a category",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. Active products must first be reassigned or archived.",
+        "description": "Requires an authenticated session with the ADMIN role. Active products must first be reassigned or archived.",
         "security": [
           {
             "SessionAuth": []
@@ -1002,7 +1002,7 @@
           "Inventory"
         ],
         "summary": "List inventory",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires an authenticated session with the ADMIN role.",
         "security": [
           {
             "SessionAuth": []
@@ -1118,7 +1118,7 @@
           "Inventory"
         ],
         "summary": "Get inventory",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires an authenticated session with the ADMIN role.",
         "security": [
           {
             "SessionAuth": []
@@ -1174,7 +1174,7 @@
           "Inventory"
         ],
         "summary": "Set inventory",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. A revision conflict or stock exceeding available capacity returns 409.",
+        "description": "Requires an authenticated session with the ADMIN role. A revision conflict or stock exceeding available capacity returns 409.",
         "security": [
           {
             "SessionAuth": []
@@ -1263,7 +1263,7 @@
           "Authentication"
         ],
         "summary": "Register a customer",
-        "description": "Target guest operation creates a CUSTOMER without logging in. Valid existing session returns 409. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Guest operation creates a CUSTOMER without logging in. A valid existing session returns 409. Request security and registration validation are enforced.",
         "security": [],
         "parameters": [
           {
@@ -1348,7 +1348,7 @@
           "Authentication"
         ],
         "summary": "Log in",
-        "description": "Target guest operation issues a session cookie and reports cart merge status; valid existing session returns 409. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Guest operation issues a session cookie and reports cart merge status; a valid existing session returns 409. Request security and credential validation are enforced.",
         "security": [],
         "parameters": [
           {
@@ -1433,7 +1433,7 @@
           "Authentication"
         ],
         "summary": "Log out",
-        "description": "Target operation clears received cookies and revokes the current session, returning 204 even when absent, after CSRF checks. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Operation clears received security cookies and revokes the current session, returning 204 even when absent, after request-security and CSRF checks.",
         "security": [],
         "parameters": [
           {
@@ -1486,7 +1486,7 @@
           "Users"
         ],
         "summary": "Get current user",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires the actor, ownership, or capability scope applicable to this operation.",
         "security": [
           {
             "SessionAuth": []
@@ -1534,7 +1534,7 @@
           "Users"
         ],
         "summary": "Update current user",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires the actor, ownership, or capability scope applicable to this operation.",
         "security": [
           {
             "SessionAuth": []
@@ -1617,7 +1617,7 @@
           "Users"
         ],
         "summary": "List users",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires an authenticated session with the ADMIN role.",
         "security": [
           {
             "SessionAuth": []
@@ -1723,7 +1723,7 @@
           "Users"
         ],
         "summary": "Get a user",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires an authenticated session with the ADMIN role.",
         "security": [
           {
             "SessionAuth": []
@@ -1779,7 +1779,7 @@
           "Users"
         ],
         "summary": "Update a user",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request.",
+        "description": "Requires an authenticated session with the ADMIN role.",
         "security": [
           {
             "SessionAuth": []
@@ -1868,7 +1868,7 @@
           "Users"
         ],
         "summary": "Set user role",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. The last active ADMIN cannot be demoted.",
+        "description": "Requires an authenticated session with the ADMIN role. The last active ADMIN cannot be demoted.",
         "security": [
           {
             "SessionAuth": []
@@ -1957,7 +1957,7 @@
           "Users"
         ],
         "summary": "Deactivate a user",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. The last active ADMIN cannot be deactivated.",
+        "description": "Requires an authenticated session with the ADMIN role. The last active ADMIN cannot be deactivated.",
         "security": [
           {
             "SessionAuth": []
@@ -2027,7 +2027,7 @@
           "Shopping Cart"
         ],
         "summary": "Get cart",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. An ordinary read requires an existing credential; secure credential bootstrap also requires exact Origin or valid Referer and X-ShopHub-Request: 1. An empty logical cart has null id and version 0.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated. An ordinary read requires an existing credential. Secure guest bootstrap requires exact Origin or valid Referer and X-ShopHub-Request: 1, persists an empty guest cart before returning credentials, and returns that cart's identifier and version. A non-persisted cart may have id null and version 0.",
         "security": [
           {},
           {
@@ -2102,7 +2102,7 @@
           "Shopping Cart"
         ],
         "summary": "Add cart item",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated.",
         "security": [
           {
             "SessionAuth": []
@@ -2189,7 +2189,7 @@
           "Shopping Cart"
         ],
         "summary": "Clear cart",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated.",
         "security": [
           {
             "SessionAuth": []
@@ -2259,7 +2259,7 @@
           "Shopping Cart"
         ],
         "summary": "Set cart item quantity",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Quantity 0 removes the item.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated. Quantity 0 removes the item.",
         "security": [
           {
             "SessionAuth": []
@@ -2349,7 +2349,7 @@
           "Shopping Cart"
         ],
         "summary": "Remove cart item",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated.",
         "security": [
           {
             "SessionAuth": []
@@ -2425,7 +2425,7 @@
           "Shopping Cart"
         ],
         "summary": "Get cart summary",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. No credential bootstrap; totals and tokens can be null.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated. No credential bootstrap; totals and tokens can be null.",
         "security": [
           {
             "SessionAuth": []
@@ -2478,7 +2478,7 @@
           "Shopping Cart"
         ],
         "summary": "Get pending cart merge",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target access requires a session and, when a merge is pending, its matching pending merge capability. Missing pending context returns NONE.",
+        "description": "Requires the applicable actor and ownership or capability scope. A session and, when a merge is pending, its matching pending merge capability are required. Missing pending context returns NONE.",
         "security": [
           {
             "SessionAuth": []
@@ -2533,7 +2533,7 @@
           "Shopping Cart"
         ],
         "summary": "Retry cart merge",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target access requires a session and matching pending capability when pending; no source returns NO_PENDING_SOURCE.",
+        "description": "Requires the applicable actor and ownership or capability scope. A session and matching pending capability are required when pending; no source returns NO_PENDING_SOURCE.",
         "security": [
           {
             "SessionAuth": []
@@ -2623,7 +2623,7 @@
           "Shopping Cart"
         ],
         "summary": "Clear pending merge items",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target requires matching session and pending merge capability.",
+        "description": "Requires the applicable actor and ownership or capability scope. A matching session and pending merge capability are required.",
         "security": [
           {
             "SessionAuth": [],
@@ -2694,7 +2694,7 @@
           "Shopping Cart"
         ],
         "summary": "Reduce pending merge item",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target requires matching session and pending merge capability; quantities may only be reduced.",
+        "description": "Requires the applicable actor and ownership or capability scope. A matching session and pending merge capability are required; quantities may only be reduced.",
         "security": [
           {
             "SessionAuth": [],
@@ -2782,7 +2782,7 @@
           "Shopping Cart"
         ],
         "summary": "Remove pending merge item",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target requires matching session and pending merge capability.",
+        "description": "Requires the applicable actor and ownership or capability scope. A matching session and pending merge capability are required.",
         "security": [
           {
             "SessionAuth": [],
@@ -2856,7 +2856,7 @@
           "Shopping Cart"
         ],
         "summary": "Confirm checkout",
-        "description": "Target access uses a valid account session or guest cart capability; a valid session takes precedence. Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Binds the summary to the supplied idempotency key; does not reserve stock.",
+        "description": "Uses a valid account session or guest cart capability; a valid session takes precedence. The applicable actor and ownership or capability scope are validated. Binds the summary to the supplied idempotency key; does not reserve stock.",
         "security": [
           {
             "SessionAuth": []
@@ -2945,7 +2945,7 @@
           "Orders"
         ],
         "summary": "Create an order",
-        "description": "New checkout uses a valid account session or guest cart capability; a valid session takes precedence. Initial approved and rejected payments return 201. Replay returns 200 and requires the original actor. Guest replay requires the original guest identity cookie (shophub_guest on HTTP or __Host-shophub_guest on HTTPS), even if the guest cart credential is no longer available. The four approved security schemes do not fully represent this guest identity variant; no fifth scheme is introduced. Invalid session blocks replay. A guest order read cookie cannot authorize replay. Account and guest replay follow the credential precedence in the architecture baseline. The current handler fails closed with 503 before processing the request.",
+        "description": "Checkout uses a valid account session or guest cart capability; a valid session takes precedence. Idempotency-Key is required as a canonical lowercase UUID. Initial approved and rejected payments return 201; a successful replay of the original result returns 200 with Idempotency-Replayed=true and requires the original actor. Guest replay requires the original guest identity cookie: shophub_guest over HTTP or __Host-shophub_guest over HTTPS, even if the guest cart credential is no longer available. The four existing security schemes do not fully represent this guest replay authentication variant. Invalid sessions block replay, and a guest order-read cookie cannot authorize replay.",
         "security": [
           {
             "SessionAuth": []
@@ -3068,7 +3068,7 @@
           "Orders"
         ],
         "summary": "List orders",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. A session is required; scope=all requires ADMIN. userId is allowed only with scope=all. createdFrom is inclusive and createdTo exclusive; from must precede to.",
+        "description": "Requires the applicable actor and ownership or capability scope. A session is required; scope=all requires ADMIN. userId is allowed only with scope=all. createdFrom is inclusive and createdTo exclusive; from must precede to.",
         "security": [
           {
             "SessionAuth": []
@@ -3194,7 +3194,7 @@
           "Orders"
         ],
         "summary": "Get an order",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target access: ADMIN, owning account, or scoped guest order credential, including when a session is present. Foreign or invalid guest access is concealed with 404.",
+        "description": "Requires the applicable actor and ownership or capability scope. Access is limited to ADMIN, the owning account, or a scoped guest order credential, including when a session is present. Foreign or invalid guest access is concealed with 404.",
         "security": [
           {
             "SessionAuth": []
@@ -3255,7 +3255,7 @@
           "Orders"
         ],
         "summary": "Cancel an order",
-        "description": "Target access requires the stated actor and ownership. The current handler fails closed with 503 before processing the request. Target access: owner or ADMIN. Repeated cancellation returns the cancelled order; completed or failed orders conflict.",
+        "description": "Requires the applicable actor and ownership or capability scope. Access is limited to the owner or ADMIN. Repeated cancellation returns the cancelled order; completed or failed orders conflict.",
         "security": [
           {
             "SessionAuth": []
@@ -3325,7 +3325,7 @@
           "Orders"
         ],
         "summary": "Complete an order",
-        "description": "Target access requires an active ADMIN session. The current handler fails closed with 503 before processing the request. Only CONFIRMED orders can be completed; repeated completion conflicts.",
+        "description": "Requires an authenticated session with the ADMIN role. Only CONFIRMED orders can be completed; repeated completion conflicts.",
         "security": [
           {
             "SessionAuth": []
@@ -3477,7 +3477,7 @@
           "Operational"
         ],
         "summary": "Get OpenAPI document",
-        "description": "Approved public Operation 44; its Route Handler is not yet implemented.",
+        "description": "Returns the current OpenAPI 3.1.2 JSON contract. The endpoint is implemented and applies the same-origin host and bodyless-request security checks used by the operational HTTP boundary.",
         "security": [],
         "responses": {
           "200": {
@@ -3498,6 +3498,15 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -5838,25 +5847,25 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "shophub_session",
-        "description": "HTTP local cookie; HTTPS uses __Host-shophub_session. Approved target security contract; protected capabilities currently return 503 SERVICE_UNAVAILABLE at the security boundary. Cookie issuance, validation and cleanup and effective RBAC/CSRF enforcement await Phase 07."
+        "description": "HTTP local session cookie; HTTPS uses __Host-shophub_session. The server resolves the cookie to an active server-side session and applies operation-specific authentication and authorization. Mutation requests also require the configured Origin/Referer and X-ShopHub-Request controls."
       },
       "GuestCartAuth": {
         "type": "apiKey",
         "in": "cookie",
         "name": "shophub_cart",
-        "description": "HTTP local guest-cart capability; HTTPS uses __Host-shophub_cart. Separate shophub_guest / __Host-shophub_guest identity may also be required for bootstrap and checkout replay. Approved target security contract; protected capabilities currently return 503 SERVICE_UNAVAILABLE at the security boundary. Cookie issuance, validation and cleanup and effective RBAC/CSRF enforcement await Phase 07."
+        "description": "HTTP local guest-cart capability; HTTPS uses __Host-shophub_cart. Guest cart operations validate this capability against the persisted cart; secure bootstrap may also issue shophub_guest / __Host-shophub_guest identity. Mutation requests apply the configured Origin/Referer and X-ShopHub-Request controls."
       },
       "PendingMergeAuth": {
         "type": "apiKey",
         "in": "cookie",
         "name": "shophub_merge",
-        "description": "HTTP local pending merge cookie; HTTPS uses __Host-shophub_merge. It must be bound to the matching SessionAuth and database capability. Approved target security contract; protected capabilities currently return 503 SERVICE_UNAVAILABLE at the security boundary. Cookie issuance, validation and cleanup and effective RBAC/CSRF enforcement await Phase 07."
+        "description": "HTTP local pending-merge capability; HTTPS uses __Host-shophub_merge. It is validated together with the matching authenticated session and pending merge state."
       },
       "GuestOrderAuth": {
         "type": "apiKey",
         "in": "cookie",
         "name": "shophub_order_<orderId>",
-        "description": "Name is a placeholder: actual HTTP local cookie is shophub_order_<orderId>, with the order ID substituted; HTTPS adds __Host-. OpenAPI apiKey cannot express this dynamic cookie name. It grants scoped order read only. Approved target security contract; protected capabilities currently return 503 SERVICE_UNAVAILABLE at the security boundary. Cookie issuance, validation and cleanup and effective RBAC/CSRF enforcement await Phase 07."
+        "description": "Actual HTTP local cookie is shophub_order_<orderId>, with the order ID substituted; HTTPS adds __Host-. OpenAPI apiKey cannot express this dynamic cookie name. It grants scoped guest order read only and is validated against the requested order."
       }
     }
   }
